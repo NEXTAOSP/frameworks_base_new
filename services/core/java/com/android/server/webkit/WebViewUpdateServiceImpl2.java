@@ -527,6 +527,29 @@ class WebViewUpdateServiceImpl2 {
             Slog.w(TAG, "Default WebView package (" + mDefaultProvider.packageName + ") not found");
         }
 
+        // Fallback: if neither user-chosen nor default provider is valid (e.g. cross-ROM upgrade
+        // where a higher-priority provider has an older leftover version code), pick the first
+        // valid WebView provider installed and enabled for all users.
+        for (WebViewProviderInfo provider : getWebViewPackages()) {
+            if (provider == null || provider == mDefaultProvider) {
+                continue;
+            }
+            try {
+                PackageInfo packageInfo = mSystemInterface.getPackageInfoForProvider(provider);
+                if (validityResult(provider, packageInfo) == VALIDITY_OK) {
+                    List<UserPackage> userPackages =
+                            mSystemInterface.getPackageInfoForProviderAllUsers(provider);
+                    if (isInstalledAndEnabledForAllUsers(userPackages)) {
+                        Slog.w(TAG, "Default WebView package (" + mDefaultProvider.packageName
+                                + ") unusable; falling back to " + provider.packageName);
+                        return packageInfo;
+                    }
+                }
+            } catch (NameNotFoundException ignored) {
+                // Provider not installed; try next.
+            }
+        }
+
         // This should never happen during normal operation (only with modified system images).
         Counter.logIncrement("webview.value_webview_not_usable_for_all_users_counter");
         mAnyWebViewInstalled = false;

@@ -960,8 +960,18 @@ final class LocalDisplayAdapter extends DisplayAdapter {
                             }
                         }
 
+                        final boolean exitingDozeToOn =
+                                Display.isDozeState(oldState) && state == Display.STATE_ON;
+                        if (exitingDozeToOn && currentState != state) {
+                            // Exit DOZE (LP mode) before applying ON brightness so panels that
+                            // ignore or reset backlight across the DOZE->ON transition do not
+                            // stay dark after wake.
+                            setDisplayState(state);
+                            currentState = state;
+                        }
+
                         // Apply brightness changes given that we are in a non-suspended state.
-                        if (brightnessChanged) {
+                        if (brightnessChanged || exitingDozeToOn) {
                             setDisplayBrightness(brightnessState, sdrBrightnessState);
                             mBrightnessState = brightnessState;
                             mSdrBrightnessState = sdrBrightnessState;

@@ -396,7 +396,8 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
     private static final int LINEAGE_VERSION_INIT = 1;
     private static final int LINEAGE_VERSION_REINSTATED_POLICY_REJECT_ALL = 2;
-    private static final int LINEAGE_VERSION_LATEST = LINEAGE_VERSION_REINSTATED_POLICY_REJECT_ALL;
+    private static final int LINEAGE_VERSION_FIX_CROSS_ROM_REJECT_ALL = 3;
+    private static final int LINEAGE_VERSION_LATEST = LINEAGE_VERSION_FIX_CROSS_ROM_REJECT_ALL;
 
     @VisibleForTesting
     public static final int TYPE_WARNING = SystemMessage.NOTE_NET_WARNING;
@@ -2890,6 +2891,19 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
     private void migrateToPolicyRejectAll() {
         final Set<Integer> uidsAllowedOnRestrictedNetworks =
                 ConnectivitySettingsManager.getUidsAllowedOnRestrictedNetworks(mContext);
+        if (uidsAllowedOnRestrictedNetworks.isEmpty()) {
+            // Non-Lineage/non-Calyx ROMs (e.g. AOSP, uwuAOSP, AuroraAOSP) do not populate
+            // uids_allowed_on_restricted_networks. Running the allowlist->denylist migration
+            // with an empty allowlist would assign POLICY_REJECT_ALL to every app on the device.
+            Slog.i(TAG, "migrateToPolicyRejectAll: restricted-network allowlist is empty; "
+                    + "skipping migration to preserve network access on cross-ROM upgrade");
+            synchronized (mUidRulesFirstLock) {
+                synchronized (mNetworkPoliciesSecondLock) {
+                    writePolicyAL();
+                }
+            }
+            return;
+        }
         final Set<Integer> uidsToDeny = new ArraySet<>();
 
         for (final UserInfo userInfo : UserManager.get(mContext).getUsers()) {
@@ -2933,6 +2947,55 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
         // Unset the restricted mode allowlist setting, which will no longer be utilized.
         ConnectivitySettingsManager.setUidsAllowedOnRestrictedNetworks(mContext, Set.of());
+    }
+
+    private void recoverFromEmptyRestrictedMigration() {
+        final Set<Integer> eligibleUids = new ArraySet<>();
+        final Set<Integer> rejectedEligibleUids = new ArraySet<>();
+        for (final UserInfo userInfo : UserManager.get(mContext).getUsers()) {
+            final List<ApplicationInfo> appsForUser;
+            try {
+                appsForUser = mIPm.getInstalledApplications(
+                        PackageManager.MATCH_UNINSTALLED_PACKAGES, userInfo.id).getList();
+            } catch (RemoteException e) {
+                Slog.e(TAG, "recoverFromEmptyRestrictedMigration: Failed to retrieve package UIDs"
+                        + " for user " + userInfo.id, e);
+                continue;
+            }
+            for (final ApplicationInfo appInfo : appsForUser) {
+                final int uid = appInfo.uid;
+                if (hasRestrictedModeAccess(uid)) {
+                    continue;
+                }
+                synchronized (mUidRulesFirstLock) {
+                    if (appInfo.isSystemApp() && !hasInternetPermissionUL(uid)) {
+                        continue;
+                    }
+                    if (((appInfo.privateFlags & PRIVATE_FLAG_HIDDEN) != PRIVATE_FLAG_HIDDEN)
+                            && ((appInfo.flags & FLAG_INSTALLED) != FLAG_INSTALLED)) {
+                        continue;
+                    }
+                    eligibleUids.add(uid);
+                    if ((mUidPolicy.get(uid, POLICY_NONE) & POLICY_REJECT_ALL)
+                            == POLICY_REJECT_ALL) {
+                        rejectedEligibleUids.add(uid);
+                    }
+                }
+            }
+        }
+        if (eligibleUids.size() >= 10
+                && rejectedEligibleUids.size() * 10 >= eligibleUids.size() * 9) {
+            Slog.w(TAG, "recoverFromEmptyRestrictedMigration: " + rejectedEligibleUids.size()
+                    + "/" + eligibleUids.size()
+                    + " eligible UIDs have POLICY_REJECT_ALL; clearing mass-blocked policies");
+            setPolicyForUids(rejectedEligibleUids, POLICY_REJECT_ALL, false /* enabled */);
+        } else {
+            synchronized (mUidRulesFirstLock) {
+                synchronized (mNetworkPoliciesSecondLock) {
+                    writePolicyAL();
+                }
+            }
+        }
     }
 
     private void setPolicyForUids(final Set<Integer> uids, int policy, boolean enabled) {
@@ -3281,9 +3344,12 @@ public class NetworkPolicyManagerService extends INetworkPolicyManager.Stub {
 
         // There is nothing to migrate if coming from pre-12, from nothing, or from a restore.
         final boolean isMigratingFromAtLeastAndroid12 = version >= VERSION_SUPPORTED_CARRIER_USAGE;
-        if (!forRestore && lineageVersion < LINEAGE_VERSION_REINSTATED_POLICY_REJECT_ALL
-                && isMigratingFromAtLeastAndroid12) {
-            migrateToPolicyRejectAll();
+        if (!forRestore && isMigratingFromAtLeastAndroid12) {
+            if (lineageVersion < LINEAGE_VERSION_REINSTATED_POLICY_REJECT_ALL) {
+                migrateToPolicyRejectAll();
+            } else if (lineageVersion < LINEAGE_VERSION_FIX_CROSS_ROM_REJECT_ALL) {
+                recoverFromEmptyRestrictedMigration();
+            }
         }
     }
 

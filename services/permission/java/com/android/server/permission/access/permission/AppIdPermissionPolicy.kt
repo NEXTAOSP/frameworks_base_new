@@ -1386,8 +1386,10 @@ class AppIdPermissionPolicy : SchemePolicy() {
 
 
             if (!newFlags.hasBits(PermissionFlags.USER_SET)
+                    && !newFlags.hasBits(PermissionFlags.USER_FIXED)
                     && isSpecialRuntimePermission(permissionName)
-                    && requestingPackageStates.anyIndexed { _, it -> it.isSystem }) {
+                    && (requestingPackageStates.anyIndexed { _, it -> it.isSystem }
+                        || permissionName == Manifest.permission.INTERNET)) {
                 newFlags = newFlags or PermissionFlags.RUNTIME_GRANTED
             }
 
