@@ -1472,6 +1472,10 @@ public final class SystemServer implements Dumpable {
         mSystemServiceManager.startService(AxSpoofManagerService.class);
         t.traceEnd();
 
+        t.traceBegin("StartEnvHidePolicyService");
+        mSystemServiceManager.startService(com.android.server.envhide.EnvHidePolicyService.class);
+        t.traceEnd();
+
         // Manages Resources packages
         t.traceBegin("StartResourcesManagerService");
         ResourcesManagerService resourcesService = new ResourcesManagerService(mSystemContext);

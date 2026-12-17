@@ -930,7 +930,44 @@ public final class Zygote {
 
     private static native void nativeBoostUsapPriority();
 
+    private static final String ENV_HIDE_MASK_PREFIX = "next-env-hide-mask=";
+
+    private static native void nativeSetEnvHideMask(int mask);
+
+    private static void applyEnvHideMaskFromArgs(ZygoteArguments args) {
+        if (args == null || args.mRemainingArgs == null || args.mRemainingArgs.length == 0) {
+            return;
+        }
+        int mask = 0;
+        int matchIdx = -1;
+        for (int i = 0; i < args.mRemainingArgs.length; i++) {
+            final String arg = args.mRemainingArgs[i];
+            if (arg != null && arg.startsWith(ENV_HIDE_MASK_PREFIX)) {
+                matchIdx = i;
+                try {
+                    mask = Integer.parseInt(arg.substring(ENV_HIDE_MASK_PREFIX.length()));
+                } catch (NumberFormatException ignored) {
+                    mask = 0;
+                }
+                break;
+            }
+        }
+        if (matchIdx >= 0) {
+            final String[] filtered = new String[args.mRemainingArgs.length - 1];
+            for (int i = 0, j = 0; i < args.mRemainingArgs.length; i++) {
+                if (i != matchIdx) {
+                    filtered[j++] = args.mRemainingArgs[i];
+                }
+            }
+            args.mRemainingArgs = filtered;
+            if (mask != 0) {
+                nativeSetEnvHideMask(mask);
+            }
+        }
+    }
+
     static void setAppProcessName(ZygoteArguments args, String loggingTag) {
+        applyEnvHideMaskFromArgs(args);
         if (args.mNiceName != null) {
             Process.setArgV0(args.mNiceName);
         } else if (args.mPackageName != null) {
