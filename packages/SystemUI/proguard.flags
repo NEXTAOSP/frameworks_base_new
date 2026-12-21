@@ -5,3 +5,9 @@
 }
 
 -keep,allowoptimization,allowaccessmodification class com.android.systemui.dagger.DaggerReferenceGlobalRootComponent** { !synthetic *; }
+
+# Prism Engine runtime & SystemUI hooks
+-keep class org.prismengine.** { *; }
+-keep class com.android.systemui.prism.** { *; }
+-keep class com.android.systemui.lockscreen.** { *; }
+-keep class com.android.systemui.keyguard.ui.view.layout.sections.PrismUdfpsSection { *; }

@@ -16,7 +16,11 @@
 
 package com.android.server.audio;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.media.AudioAttributes;
@@ -31,6 +35,8 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.os.Process;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.PrintWriterPrinter;
 
@@ -72,6 +78,15 @@ class SoundEffectsHelper {
     private static final int MSG_UNLOAD_EFFECTS = 1;
     private static final int MSG_PLAY_EFFECT = 2;
     private static final int MSG_LOAD_EFFECTS_TIMEOUT = 3;
+    private static final int MSG_RELOAD_EFFECTS = 4;
+
+    /** Minimum spacing between Prism theme reloads triggered by the unprivileged broadcast. */
+    /** Packages allowed to trigger a Prism sound reload. */
+    private static final String[] PRISM_THEME_WRITERS = {
+        "org.uwuaosp.prism", "org.prismengine.studio", "com.android.systemui", "com.android.settings"
+    };
+
+    private static final long PRISM_RELOAD_THROTTLE_MS = 5000L;
 
     interface OnEffectsLoadCompleteHandler {
         void run(boolean success);
@@ -92,11 +107,18 @@ class SoundEffectsHelper {
 
     private static final class Resource {
         final String mFileName;
+        /** Absolute staged path when a Prism pack overrides this effect, else null. */
+        final String mAbsolutePath;
         int mSampleId;
         boolean mLoaded;  // for effects in SoundPool
 
         Resource(String fileName) {
+            this(fileName, null);
+        }
+
+        Resource(String fileName, String absolutePath) {
             mFileName = fileName;
+            mAbsolutePath = absolutePath;
             mSampleId = EFFECT_NOT_IN_SOUND_POOL;
         }
 
@@ -119,7 +141,66 @@ class SoundEffectsHelper {
         mSfxAttenuationDb = mContext.getResources().getInteger(
                 com.android.internal.R.integer.config_soundEffectVolumeDb);
         mPlayerAvailableCb = playerAvailableCb;
+        watchPrismThemeChanges();
         startWorker();
+    }
+
+    /**
+     * Reloads UI sound effects after a Prism pack swaps the staged snapshot, so a theme change
+     * is audible without restarting audioserver. Throttled: the broadcast is unprivileged and
+     * only announces a generation bump.
+     */
+    private void watchPrismThemeChanges() {
+        try {
+            mContext.registerReceiver(new BroadcastReceiver() {
+                private long mLastReloadElapsed;
+
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    // AMS already enforced that the sender holds WRITE_SECURE_SETTINGS; the uid
+                    // check below is a second gate for senders whose identity is knowable.
+                    final int senderUid = getSentFromUid();
+                    if (senderUid != Process.INVALID_UID && !isTrustedPrismWriter(senderUid)) {
+                        Log.w(TAG, "Prism theme broadcast from untrusted uid " + senderUid
+                                + " ignored");
+                        return;
+                    }
+                    Log.i(TAG, "Prism theme broadcast accepted, uid=" + senderUid);
+                    final long now = SystemClock.elapsedRealtime();
+                    if (now - mLastReloadElapsed < PRISM_RELOAD_THROTTLE_MS) {
+                        return;
+                    }
+                    mLastReloadElapsed = now;
+                    reloadSoundEffects();
+                }
+            }, new IntentFilter(PrismAudioEffects.ACTION_THEME_CHANGED),
+                    android.Manifest.permission.WRITE_SECURE_SETTINGS, null,
+                    Context.RECEIVER_EXPORTED);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Prism theme receiver not registered", e);
+        }
+    }
+
+    /**
+     * Only the privileged Prism theme writer may force a sound reload; the action string is public,
+     * so an unprivileged app could otherwise make audioserver re-read its assets at will.
+     */
+    private boolean isTrustedPrismWriter(int uid) {
+        if (uid == Process.SYSTEM_UID || uid == Process.ROOT_UID || uid == Process.SHELL_UID) {
+            return true;
+        }
+        final String[] packages = mContext.getPackageManager().getPackagesForUid(uid);
+        if (packages == null) {
+            return false;
+        }
+        for (String pkg : packages) {
+            for (String trusted : PRISM_THEME_WRITERS) {
+                if (trusted.equals(pkg)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /*package*/ void loadSoundEffects(OnEffectsLoadCompleteHandler onComplete) {
@@ -133,6 +214,14 @@ class SoundEffectsHelper {
      */
     /*package*/ void unloadSoundEffects() {
         sendMsg(MSG_UNLOAD_EFFECTS, 0, 0, null, 0);
+    }
+
+    /**
+     * Rebuilds the parsed resource table and re-applies staged Prism overrides.
+     * Used when a theme pack swaps the staged snapshot while the service is running.
+     */
+    public void reloadSoundEffects() {
+        sendMsg(MSG_RELOAD_EFFECTS, 0, 0, null, 0);
     }
 
     /*package*/ void playSoundEffect(int effect, int volume) {
@@ -232,6 +321,15 @@ class SoundEffectsHelper {
         }
     }
 
+    private void onReloadSoundEffects() {
+        onUnloadSoundEffects();
+        // loadSoundAssets() only parses once, so a reload has to start from an empty table.
+        mResources.clear();
+        Arrays.fill(mEffects, EFFECT_NOT_IN_SOUND_POOL);
+        onLoadSoundEffects(null);
+        logEvent("effects reloaded for staged theme change");
+    }
+
     void onUnloadSoundEffects() {
         if (mSoundPool == null) {
             return;
@@ -324,6 +422,9 @@ class SoundEffectsHelper {
     private static final int SOUND_EFFECTS_LOAD_TIMEOUT_MS = 15000;
 
     private String getResourceFilePath(Resource res) {
+        if (res.mAbsolutePath != null) {
+            return res.mAbsolutePath;
+        }
         String filePath = Environment.getProductDirectory() + SOUND_EFFECTS_PATH + res.mFileName;
         if (!new File(filePath).isFile()) {
             filePath = Environment.getRootDirectory() + SOUND_EFFECTS_PATH + res.mFileName;
@@ -420,6 +521,29 @@ class SoundEffectsHelper {
                 parser.close();
             }
         }
+
+        applyPrismOverrides();
+    }
+
+    /**
+     * Replaces parsed stock resources for FX ids overridden by the active Prism pack.
+     * Runs after audio_assets.xml so a pack always wins; a no-op without a snapshot.
+     */
+    private void applyPrismOverrides() {
+        Map<Integer, String> overrides = PrismAudioEffects.load();
+        if (overrides.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Integer, String> entry : overrides.entrySet()) {
+            int fx = entry.getKey();
+            if (fx < 0 || fx >= mEffects.length) {
+                continue;
+            }
+            String absolutePath = entry.getValue();
+            mResources.add(new Resource(new File(absolutePath).getName(), absolutePath));
+            mEffects[fx] = mResources.size() - 1;
+        }
+        Log.i(TAG, "Applied " + overrides.size() + " Prism sound effect overrides");
     }
 
     private boolean allNavigationRepeatSoundsParsed(Map<Integer, Integer> parserCounter) {
@@ -476,6 +600,9 @@ class SoundEffectsHelper {
                     break;
                 case MSG_UNLOAD_EFFECTS:
                     onUnloadSoundEffects();
+                    break;
+                case MSG_RELOAD_EFFECTS:
+                    onReloadSoundEffects();
                     break;
                 case MSG_PLAY_EFFECT:
                     final int effect = msg.arg1, volume = msg.arg2;
