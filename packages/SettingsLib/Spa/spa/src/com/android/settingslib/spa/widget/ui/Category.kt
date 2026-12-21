@@ -38,6 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.settingslib.spa.framework.compose.thenIf
+import com.android.settingslib.spa.framework.theme.LocalPrismSpaCollector
+import com.android.settingslib.spa.framework.theme.PrismSpaCaptureColumn
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.SettingsShape
 import com.android.settingslib.spa.framework.theme.SettingsSpace
@@ -50,6 +52,11 @@ import com.android.settingslib.spa.widget.preference.PreferenceModel
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CategoryTitle(title: String) {
+    val collector = LocalPrismSpaCollector.current
+    if (collector != null) {
+        collector.beginSection(title)
+        return
+    }
     Text(
         text = title,
         modifier =
@@ -82,6 +89,13 @@ fun Category(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val collector = LocalPrismSpaCollector.current
+    if (collector != null) {
+        collector.beginSection(title)
+        PrismSpaCaptureColumn(content = content)
+        collector.endSection()
+        return
+    }
     var displayTitle by remember { mutableStateOf(false) }
     Column(
         modifier =

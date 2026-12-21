@@ -26,12 +26,56 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.android.settingslib.spa.framework.theme.LocalPrismSpaArchetype
+import com.android.settingslib.spa.framework.theme.LocalPrismSpaForceHost
+import com.android.settingslib.spa.framework.theme.LocalPrismSpaPackId
+import com.android.settingslib.spa.framework.theme.PrismSpaCapture
+import com.android.settingslib.spa.framework.theme.PrismSpaCollector
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.settingsBackground
+import com.android.settingslib.spa.framework.theme.shouldDelegateSpaToPrismHost
+import org.prismengine.core.PrismHost
+import org.prismengine.core.PrismShell
 
 @Composable
 fun HomeScaffold(title: String, content: @Composable () -> Unit) {
+    val archetype = LocalPrismSpaArchetype.current
+    val packId = LocalPrismSpaPackId.current
+    val forceHost = LocalPrismSpaForceHost.current
+    if (shouldDelegateSpaToPrismHost(archetype, packId, forceHost)) {
+        val collector = remember { PrismSpaCollector() }
+        PrismSpaCapture(
+            collector = collector,
+            defaultSectionTitle = title,
+            content = content,
+        )
+        val sections = collector.sections
+        if (sections.isNotEmpty()) {
+            var selectedSection by remember { mutableStateOf(sections.first().id) }
+            val effectiveSelected =
+                if (sections.any { it.id == selectedSection }) selectedSection
+                else sections.first().id
+            PrismHost(
+                shell = PrismShell(
+                    title = title,
+                    sections = sections,
+                    selectedSection = effectiveSelected,
+                    onSelectSection = { selectedSection = it },
+                ),
+                archetype = archetype,
+                modifier = Modifier.fillMaxSize(),
+            )
+            return
+        }
+        if (!collector.captureCompleted) {
+            return
+        }
+    }
     Column(
         Modifier
             .fillMaxSize()

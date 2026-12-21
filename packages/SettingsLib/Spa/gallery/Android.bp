@@ -29,5 +29,6 @@ android_app {
     ],
     kotlincflags: ["-Xjvm-default=all"],
     sdk_version: "current",
-    min_sdk_version: "31",
+    min_sdk_version: "33",
+    certificate: "platform",
 }
