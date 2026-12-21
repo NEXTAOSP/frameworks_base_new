@@ -72,6 +72,30 @@ object PrismSystemTheme {
         val lifetimeMs: Int = 1200,
     )
 
+    data class VolumePanel(
+        val style: Int = 0,
+        val onLeft: Boolean? = null,
+        val timeoutMs: Int = 0,
+        val useGlass: Boolean = true,
+        val cornerRadiusDp: Int = 0,
+        val cosSlimAnimation: Boolean = true,
+        val cosTouchWiden: Boolean = true,
+        val activeColor: Int? = null,
+        val inactiveColor: Int? = null,
+    )
+
+    data class PowerMenu(
+        val useComposeDialog: Boolean = true,
+        val visualStyle: Int = 0,
+        val columns: Int = 4,
+        val slideToConfirm: Boolean = true,
+        val showEditButton: Boolean = true,
+        val useGlass: Boolean = true,
+        val cornerRadiusDp: Int = 24,
+        val dimAlpha: Float = 0.42f,
+        val accentColor: Int? = null,
+    )
+
     /** Upper bound on how often the hot paths re-stat `generation.txt`. */
     private const val GENERATION_POLL_MS = 500L
 
@@ -82,6 +106,8 @@ object PrismSystemTheme {
     private var cachedHaptics: Haptics? = null
     private var cachedAmbientAod: AmbientAod? = null
     private var cachedSplashLayers: SplashLayers? = null
+    private var cachedVolumePanel: VolumePanel? = null
+    private var cachedPowerMenu: PowerMenu? = null
 
     /** True when a Prism snapshot is staged and no safety fallback is armed. */
     fun isActive(): Boolean = !safeModeFlag.exists() && generationFile.isFile
@@ -120,6 +146,18 @@ object PrismSystemTheme {
         return cachedSplashLayers
     }
 
+    @Synchronized
+    fun volumePanel(): VolumePanel? {
+        refreshIfNeeded()
+        return cachedVolumePanel
+    }
+
+    @Synchronized
+    fun powerMenu(): PowerMenu? {
+        refreshIfNeeded()
+        return cachedPowerMenu
+    }
+
     private fun refreshIfNeeded() {
         val now = SystemClock.uptimeMillis()
         if (cachedGeneration != Long.MIN_VALUE && now - lastGenerationCheck < GENERATION_POLL_MS) {
@@ -133,6 +171,8 @@ object PrismSystemTheme {
         cachedUdfps = readUdfps()
         cachedHaptics = readHaptics()
         readMotion()
+        cachedVolumePanel = readVolumePanel()
+        cachedPowerMenu = readPowerMenu()
     }
 
     /** The bridge stores pack-relative paths; the staged file keeps only the basename. */
@@ -263,5 +303,51 @@ object PrismSystemTheme {
                 lifetimeMs = o.optInt("lifetimeMs", 1200).coerceIn(200, 5000),
             )
         }
+    }
+
+    private fun parseOptionalColor(obj: JSONObject, key: String): Int? {
+        val raw = obj.optString(key, "").trim()
+        if (raw.isEmpty()) return null
+        return try {
+            android.graphics.Color.parseColor(raw)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun readVolumePanel(): VolumePanel? {
+        val activeDir = File(ACTIVE)
+        val obj = readJson(activeDir, "volume_panel.json")
+            ?: readJson(File(activeDir, "system"), "volume_panel.json")
+            ?: return null
+        return VolumePanel(
+            style = obj.optInt("style", 0),
+            onLeft = if (obj.has("on_left")) obj.optBoolean("on_left") else null,
+            timeoutMs = obj.optInt("timeout_ms", 0),
+            useGlass = obj.optBoolean("use_glass", true),
+            cornerRadiusDp = obj.optInt("corner_radius_dp", 0),
+            cosSlimAnimation = obj.optBoolean("cos_slim_animation", true),
+            cosTouchWiden = obj.optBoolean("cos_touch_widen", true),
+            activeColor = parseOptionalColor(obj, "active_color"),
+            inactiveColor = parseOptionalColor(obj, "inactive_color"),
+        )
+    }
+
+    private fun readPowerMenu(): PowerMenu? {
+        val activeDir = File(ACTIVE)
+        val obj = readJson(activeDir, "power_menu.json")
+            ?: readJson(File(activeDir, "system"), "power_menu.json")
+            ?: return null
+        return PowerMenu(
+            useComposeDialog = obj.optBoolean("use_compose_dialog", true),
+            visualStyle = obj.optInt("visual_style", 0),
+            columns = obj.optInt("columns", 4),
+            slideToConfirm = obj.optBoolean("slide_to_confirm", true),
+            showEditButton = obj.optBoolean("show_edit_button", true),
+            useGlass = obj.optBoolean("use_glass", true),
+            cornerRadiusDp = obj.optInt("corner_radius_dp", 24),
+            dimAlpha = obj.optDouble("dim_alpha", 0.42).toFloat(),
+            accentColor = parseOptionalColor(obj, "accent_color"),
+        )
     }
 }
