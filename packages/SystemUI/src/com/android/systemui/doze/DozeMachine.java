@@ -332,6 +332,8 @@ public class DozeMachine {
 
         updatePulseReason(newState, oldState, pulseReason);
         performTransitionOnComponents(oldState, newState);
+        com.android.systemui.prism.PrismAodWallpaperController.onStateTransition(
+                this, oldState, newState, pulseReason);
         updateWakeLockState(newState);
 
         resolveIntermediateState(newState);

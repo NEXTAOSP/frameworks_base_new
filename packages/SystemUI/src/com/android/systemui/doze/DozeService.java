@@ -95,6 +95,8 @@ public class DozeService extends DreamService
     @Override
     public void onDreamingStarted() {
         super.onDreamingStarted();
+        com.android.systemui.prism.PrismAodWallpaperController.onDreamingStarted(
+                this, mDozeMachine);
         mDozeMachine.requestState(DozeMachine.State.INITIALIZED);
         startDozing();
         if (mDozePlugin != null) {
@@ -105,6 +107,7 @@ public class DozeService extends DreamService
     @Override
     public void onDreamingStopped() {
         super.onDreamingStopped();
+        com.android.systemui.prism.PrismAodWallpaperController.onDreamingStopped();
         mDozeMachine.requestState(DozeMachine.State.FINISH);
         if (mDozePlugin != null) {
             mDozePlugin.onDreamingStopped();
@@ -152,10 +155,13 @@ public class DozeService extends DreamService
 
     @Override
     public void setDozeScreenBrightness(float brightness) {
+        final float effectiveBrightness =
+                com.android.systemui.prism.PrismAodWallpaperController.clampDozeBrightness(
+                        this, brightness);
         mBgExecutor.execute(() -> {
-            mDozeLog.traceDozeScreenBrightness(brightness, /* afterRequest */ false);
-            super.setDozeScreenBrightness(brightness);
-            mDozeLog.traceDozeScreenBrightness(brightness, /* afterRequest */ true);
+            mDozeLog.traceDozeScreenBrightness(effectiveBrightness, /* afterRequest */ false);
+            super.setDozeScreenBrightness(effectiveBrightness);
+            mDozeLog.traceDozeScreenBrightness(effectiveBrightness, /* afterRequest */ true);
         });
     }
 }

@@ -267,6 +267,13 @@ public enum ScrimState {
 
             mBehindTint = mBackgroundColor;
             mBehindAlpha = ScrimController.TRANSPARENT;
+            if (mScrimBehind != null) {
+                final float prismAodAlpha = com.android.systemui.prism.PrismAodWallpaperController
+                        .scrimBehindAlpha(mScrimBehind.getContext());
+                if (prismAodAlpha >= 0f) {
+                    mBehindAlpha = prismAodAlpha;
+                }
+            }
 
             mAnimationDuration = ScrimController.ANIMATION_DURATION_LONG;
             if (previousState == OFF) {

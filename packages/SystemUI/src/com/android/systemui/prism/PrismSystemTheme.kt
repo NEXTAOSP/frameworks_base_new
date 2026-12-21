@@ -56,6 +56,22 @@ object PrismSystemTheme {
 
     data class Haptics(val interactions: Map<String, List<HapticStep>> = emptyMap())
 
+    data class AmbientAod(
+        val enabled: Boolean = false,
+        val timeoutMs: Int = 10_000,
+        val scrimAlpha: Float = 0.8984375f,
+        val brightnessFloor: Float = 0.025f,
+        val pickupToAod: Boolean = true,
+    )
+
+    data class SplashLayers(
+        val enabled: Boolean = true,
+        val backgroundMode: String = "dominant",
+        val customBackgroundColor: String? = null,
+        val foregroundScale: Float = 1.0f,
+        val lifetimeMs: Int = 1200,
+    )
+
     /** Upper bound on how often the hot paths re-stat `generation.txt`. */
     private const val GENERATION_POLL_MS = 500L
 
@@ -64,6 +80,8 @@ object PrismSystemTheme {
     private var cachedQsHeader: QsHeader? = null
     private var cachedUdfps: Udfps? = null
     private var cachedHaptics: Haptics? = null
+    private var cachedAmbientAod: AmbientAod? = null
+    private var cachedSplashLayers: SplashLayers? = null
 
     /** True when a Prism snapshot is staged and no safety fallback is armed. */
     fun isActive(): Boolean = !safeModeFlag.exists() && generationFile.isFile
@@ -90,6 +108,18 @@ object PrismSystemTheme {
         return cachedHaptics
     }
 
+    @Synchronized
+    fun ambientAod(): AmbientAod? {
+        refreshIfNeeded()
+        return cachedAmbientAod
+    }
+
+    @Synchronized
+    fun splashLayers(): SplashLayers? {
+        refreshIfNeeded()
+        return cachedSplashLayers
+    }
+
     private fun refreshIfNeeded() {
         val now = SystemClock.uptimeMillis()
         if (cachedGeneration != Long.MIN_VALUE && now - lastGenerationCheck < GENERATION_POLL_MS) {
@@ -102,6 +132,7 @@ object PrismSystemTheme {
         cachedQsHeader = readQsHeader()
         cachedUdfps = readUdfps()
         cachedHaptics = readHaptics()
+        readMotion()
     }
 
     /** The bridge stores pack-relative paths; the staged file keeps only the basename. */
@@ -198,5 +229,39 @@ object PrismSystemTheme {
             }
         }
         return if (interactions.isEmpty()) null else Haptics(interactions)
+    }
+
+    private fun readMotion() {
+        val activeDir = File(ACTIVE)
+        val root = readJson(activeDir, "motion.json")
+            ?: readJson(File(activeDir, "system"), "motion.json")
+        if (root == null) {
+            cachedAmbientAod = null
+            cachedSplashLayers = null
+            return
+        }
+        cachedAmbientAod = root.optJSONObject("ambientAod")?.let { o ->
+            val rawTimeout = o.optInt("timeoutMs", 10_000)
+            val timeout = if (rawTimeout <= 0) 0 else rawTimeout.coerceIn(3000, 60_000)
+            AmbientAod(
+                enabled = o.optBoolean("enabled", false),
+                timeoutMs = timeout,
+                scrimAlpha = o.optDouble("scrimAlpha", 0.8984375).toFloat().coerceIn(0f, 1f),
+                brightnessFloor = o.optDouble("brightnessFloor", 0.025).toFloat().coerceIn(0f, 0.15f),
+                pickupToAod = o.optBoolean("pickupToAod", true),
+            )
+        }
+        cachedSplashLayers = root.optJSONObject("splashLayers")?.let { o ->
+            val mode = o.optString("backgroundMode", "dominant")
+                .takeIf { it == "dominant" || it == "solid" || it == "custom" } ?: "dominant"
+            val custom = if (o.isNull("customBackgroundColor")) null else o.optString("customBackgroundColor", null)
+            SplashLayers(
+                enabled = o.optBoolean("enabled", true),
+                backgroundMode = mode,
+                customBackgroundColor = custom,
+                foregroundScale = o.optDouble("foregroundScale", 1.0).toFloat().coerceIn(0.5f, 1.5f),
+                lifetimeMs = o.optInt("lifetimeMs", 1200).coerceIn(200, 5000),
+            )
+        }
     }
 }
