@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.android.settingslib.spa.framework.theme.LocalPrismSpaCollector
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.SettingsTheme
 import com.android.settingslib.spa.widget.ui.SettingsSlider
@@ -98,6 +99,24 @@ interface SliderPreferenceModel {
  */
 @Composable
 fun SliderPreference(model: SliderPreferenceModel) {
+    val collector = LocalPrismSpaCollector.current
+    if (collector != null) {
+        val steps = if (model.showSteps) {
+            (model.valueRange.last - model.valueRange.first - 1).coerceAtLeast(0)
+        } else {
+            0
+        }
+        collector.addSlider(
+            title = model.title,
+            value = model.initValue.toFloat(),
+            range = model.valueRange.first.toFloat()..model.valueRange.last.toFloat(),
+            steps = steps,
+            enabled = model.onValueChange != null,
+            onValueChange = model.onValueChange?.let { cb -> { v: Float -> cb(v.toInt()) } },
+            onValueChangeFinished = model.onValueChangeFinished,
+        )
+        return
+    }
     SliderPreference(
         title = model.title,
         initValue = model.initValue,

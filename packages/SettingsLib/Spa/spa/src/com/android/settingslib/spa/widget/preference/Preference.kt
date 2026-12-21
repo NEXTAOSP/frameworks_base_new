@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.android.settingslib.spa.framework.common.EntryMacro
 import com.android.settingslib.spa.framework.common.EntrySearchData
 import com.android.settingslib.spa.framework.compose.navigator
+import com.android.settingslib.spa.framework.theme.LocalPrismSpaCollector
 import com.android.settingslib.spa.framework.util.wrapOnClickWithLog
 import com.android.settingslib.spa.widget.ui.createSettingsIcon
 
@@ -117,6 +118,16 @@ fun Preference(
 ) {
     val onClickWithLog = wrapOnClickWithLog(model.onClick)
     val enabled = model.enabled()
+    val collector = LocalPrismSpaCollector.current
+    if (collector != null) {
+        collector.addAction(
+            title = model.title,
+            subtitle = model.summary().toString(),
+            enabled = enabled,
+            onClick = onClickWithLog,
+        )
+        return
+    }
     val modifier = if (onClickWithLog != null) {
         Modifier.clickable(enabled = enabled, onClick = onClickWithLog)
     } else Modifier

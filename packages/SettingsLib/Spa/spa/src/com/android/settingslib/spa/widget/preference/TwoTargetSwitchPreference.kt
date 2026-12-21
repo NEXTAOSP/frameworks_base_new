@@ -17,6 +17,9 @@
 package com.android.settingslib.spa.widget.preference
 
 import androidx.compose.runtime.Composable
+import com.android.settingslib.spa.framework.theme.LocalPrismSpaCollector
+import com.android.settingslib.spa.framework.util.wrapOnClickWithLog
+import com.android.settingslib.spa.framework.util.wrapOnSwitchWithLog
 import com.android.settingslib.spa.widget.ui.SettingsSwitch
 
 @Composable
@@ -25,6 +28,20 @@ fun TwoTargetSwitchPreference(
     primaryEnabled: () -> Boolean = { true },
     primaryOnClick: (() -> Unit)?,
 ) {
+    val collector = LocalPrismSpaCollector.current
+    if (collector != null) {
+        val onChangeWithLog = wrapOnSwitchWithLog(model.onCheckedChange)
+        val onPrimaryWithLog = wrapOnClickWithLog(primaryOnClick)
+        collector.addToggle(
+            title = model.title,
+            subtitle = model.summary().toString(),
+            checked = model.checked() == true,
+            enabled = model.changeable(),
+            onCheckedChange = onChangeWithLog,
+            onSecondaryDetail = if (primaryEnabled()) onPrimaryWithLog else null,
+        )
+        return
+    }
     TwoTargetPreference(
         title = model.title,
         summary = model.summary,

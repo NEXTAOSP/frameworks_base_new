@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import com.android.settingslib.spa.framework.theme.LocalPrismSpaCollector
 import com.android.settingslib.spa.framework.theme.SettingsDimension
 import com.android.settingslib.spa.framework.theme.SettingsTheme
 import com.android.settingslib.spa.framework.util.wrapOnSwitchWithLog
@@ -89,6 +90,18 @@ interface CheckboxPreferenceModel {
  */
 @Composable
 fun CheckboxPreference(model: CheckboxPreferenceModel) {
+    val collector = LocalPrismSpaCollector.current
+    if (collector != null) {
+        val onChangeWithLog = wrapOnSwitchWithLog(model.onCheckedChange)
+        collector.addToggle(
+            title = model.title,
+            subtitle = model.summary(),
+            checked = model.checked() == true,
+            enabled = model.changeable(),
+            onCheckedChange = onChangeWithLog,
+        )
+        return
+    }
     InternalCheckboxPreference(
         title = model.title,
         summary = model.summary,

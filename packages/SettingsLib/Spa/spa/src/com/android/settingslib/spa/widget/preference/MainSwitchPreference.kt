@@ -24,10 +24,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.android.settingslib.spa.framework.theme.LocalPrismSpaCollector
 import com.android.settingslib.spa.framework.theme.SettingsShape
 import com.android.settingslib.spa.framework.theme.SettingsSpace
 import com.android.settingslib.spa.framework.theme.SettingsTheme
 import com.android.settingslib.spa.framework.theme.isSpaExpressiveEnabled
+import com.android.settingslib.spa.framework.util.wrapOnSwitchWithLog
+import org.prismengine.core.TileSpan
 
 @Composable
 fun MainSwitchPreference(model: SwitchPreferenceModel) {
@@ -36,6 +39,19 @@ fun MainSwitchPreference(model: SwitchPreferenceModel) {
 
 @Composable
 internal fun MainSwitchPreference(model: SwitchPreferenceModel, modifier: Modifier) {
+    val collector = LocalPrismSpaCollector.current
+    if (collector != null) {
+        val onChangeWithLog = wrapOnSwitchWithLog(model.onCheckedChange)
+        collector.addToggle(
+            title = model.title,
+            subtitle = model.summary().toString(),
+            checked = model.checked() == true,
+            enabled = model.changeable(),
+            onCheckedChange = onChangeWithLog,
+            preferredSpan = TileSpan.Banner,
+        )
+        return
+    }
     Surface(
         modifier = Modifier.padding(SettingsSpace.small1),
         color = MaterialTheme.colorScheme.primaryContainer,
