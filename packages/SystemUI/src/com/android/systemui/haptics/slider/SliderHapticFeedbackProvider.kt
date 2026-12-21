@@ -22,6 +22,7 @@ import android.view.VelocityTracker
 import android.view.animation.AccelerateInterpolator
 import androidx.annotation.FloatRange
 import androidx.annotation.VisibleForTesting
+import com.android.systemui.prism.PrismHaptics
 import com.android.systemui.statusbar.VibratorHelper
 import com.google.android.msdl.data.model.MSDLToken
 import com.google.android.msdl.domain.InteractionProperties
@@ -72,6 +73,10 @@ class SliderHapticFeedbackProvider(
      */
     private fun vibrateOnEdgeCollision(absoluteVelocity: Float) {
         val powerScale = scaleOnEdgeCollision(absoluteVelocity)
+        PrismHaptics.composition(PrismHaptics.SLIDER, vibratorHelper, powerScale)?.let {
+            vibratorHelper.vibrate(it, VibratorHelper.TOUCH_VIBRATION_ATTRIBUTES)
+            return
+        }
         val properties =
             InteractionProperties.DynamicVibrationScale(
                 powerScale,
@@ -156,6 +161,10 @@ class SliderHapticFeedbackProvider(
     }
 
     private fun performDiscreteSliderDragVibration(scale: Float) {
+        PrismHaptics.composition(PrismHaptics.SLIDER, vibratorHelper, scale)?.let {
+            vibratorHelper.vibrate(it, VibratorHelper.TOUCH_VIBRATION_ATTRIBUTES)
+            return
+        }
         val properties =
             InteractionProperties.DynamicVibrationScale(
                 scale,
@@ -165,6 +174,10 @@ class SliderHapticFeedbackProvider(
     }
 
     private fun performContinuousSliderDragVibration(scale: Float) {
+        PrismHaptics.composition(PrismHaptics.SLIDER, vibratorHelper, scale)?.let {
+            vibratorHelper.vibrate(it, VibratorHelper.TOUCH_VIBRATION_ATTRIBUTES)
+            return
+        }
         val properties =
             InteractionProperties.DynamicVibrationScale(
                 scale,
