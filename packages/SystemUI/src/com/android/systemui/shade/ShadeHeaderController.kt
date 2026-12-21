@@ -58,6 +58,7 @@ import com.android.systemui.display.dagger.SystemUIDisplaySubcomponent
 import com.android.systemui.dump.DumpManager
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.plugins.ActivityStarter
+import com.android.systemui.prism.PrismQsHeader
 import com.android.systemui.qs.ChipVisibilityListener
 import com.android.systemui.qs.HeaderPrivacyIconsController
 import com.android.systemui.res.R
@@ -175,6 +176,8 @@ constructor(
     private val showBatteryEstimate = MutableStateFlow(false)
 
     private var qsDisabled = false
+
+    private lateinit var prismQsHeader: PrismQsHeader
     private var visible = false
         set(value) {
             if (field == value) {
@@ -203,6 +206,7 @@ constructor(
             }
             field = value
             onShadeExpandedChanged()
+            if (this::prismQsHeader.isInitialized) prismQsHeader.refresh()
         }
 
     /**
@@ -373,6 +377,9 @@ constructor(
             shadeCarrierGroupControllerBuilder.setShadeCarrierGroup(mShadeCarrierGroup).build()
 
         privacyIconsController.onParentVisible()
+
+        prismQsHeader = PrismQsHeader(header)
+        prismQsHeader.attach()
     }
 
     private fun getBgColor() =
@@ -419,6 +426,7 @@ constructor(
         updateCarrierGroupPadding()
 
         header.setOnApplyWindowInsetsListener(insetListener)
+        if (this::prismQsHeader.isInitialized) prismQsHeader.refresh()
 
         clock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val newPivot = if (v.isLayoutRtl) v.width.toFloat() else 0f
