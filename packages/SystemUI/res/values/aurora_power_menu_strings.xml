@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 The AuroraAOSP Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="aurora_power_menu_title">Power Menu</string>
+    <string name="aurora_power_menu_arrange_tiles">Arrange Tiles</string>
+    <string name="aurora_power_menu_add_actions">Add Actions</string>
+    <string name="aurora_power_menu_restart_options">Restart Options</string>
+    <string name="aurora_power_menu_reset_layout">Reset</string>
+    <string name="aurora_power_menu_edit">Edit</string>
+    <string name="aurora_power_menu_done">Done</string>
+    <string name="aurora_power_menu_back">Back</string>
+    <string name="aurora_power_menu_cancel">Cancel</string>
+    <string name="aurora_power_menu_slide_to_confirm">Slide to %1$s</string>
+    <string name="aurora_power_menu_confirm_power_off">power off</string>
+    <string name="aurora_power_menu_confirm_restart">restart</string>
+    <string name="aurora_power_menu_confirm_recovery">reboot to recovery</string>
+    <string name="aurora_power_menu_confirm_bootloader">reboot to bootloader</string>
+    <string name="aurora_power_menu_confirm_fastboot">reboot to fastbootd</string>
+    <string name="aurora_power_menu_confirm_download">reboot to download</string>
+    <string name="aurora_power_menu_confirm_systemui">restart SystemUI</string>
+    <string name="aurora_power_menu_restart_system">System</string>
+    <string name="aurora_power_menu_restart_system_sub">Normal reboot</string>
+    <string name="aurora_power_menu_restart_systemui">SystemUI</string>
+    <string name="aurora_power_menu_restart_systemui_sub">Restart status bar &amp; shell</string>
+    <string name="aurora_power_menu_restart_recovery">Recovery</string>
+    <string name="aurora_power_menu_restart_recovery_sub">Boot into recovery mode</string>
+    <string name="aurora_power_menu_restart_bootloader">Bootloader</string>
+    <string name="aurora_power_menu_restart_bootloader_sub">Boot into fastboot bootloader</string>
+    <string name="aurora_power_menu_restart_fastboot">Fastbootd</string>
+    <string name="aurora_power_menu_restart_fastboot_sub">Boot into userspace fastboot</string>
+    <string name="aurora_power_menu_restart_download">Download</string>
+    <string name="aurora_power_menu_restart_download_sub">Boot into download mode</string>
+    <string name="aurora_power_menu_torch">Flashlight</string>
+    <string name="aurora_power_menu_restart_fastboot_progress">Rebooting to fastbootd\u2026</string>
+</resources>

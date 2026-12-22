@@ -17,6 +17,10 @@
 package com.android.packageinstaller.v2.ui
 
 import android.app.AppOpsManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -25,6 +29,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.UserHandle
 import android.os.UserManager
 import android.provider.Settings
 import android.util.Log
@@ -40,6 +45,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.android.packageinstaller.R
 import com.android.packageinstaller.v2.model.InstallAborted
 import com.android.packageinstaller.v2.model.InstallFailed
+import com.android.packageinstaller.v2.model.InstallInstalling
 import com.android.packageinstaller.v2.model.InstallRepository
 import com.android.packageinstaller.v2.model.InstallStage
 import com.android.packageinstaller.v2.model.InstallSuccess
@@ -63,6 +69,7 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
         private const val TAG_DIALOG = "dialog"
         private const val TAG_INSTALLATION_DIALOG = "installation-dialog"
         private const val ARGS_SAVED_INTENT = "saved_intent"
+        private const val SILENT_INSTALL_CHANNEL_ID = "silent_install"
     }
 
     /**
@@ -75,6 +82,11 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
     private var fragmentManager: FragmentManager? = null
     private var appOpsManager: AppOpsManager? = null
     private lateinit var unknownAppsIntentLauncher: ActivityResultLauncher<Intent>
+    private var silentInstallActive = false
+    private var silentInstallAppLabel: String? = null
+    private val silentInstallNotifId: Int by lazy {
+        (System.currentTimeMillis() and 0x7fffffff).toInt().coerceAtLeast(1000)
+    }
 
     @RequiresApi(Build.VERSION_CODES_FULL.BAKLAVA_1)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -157,8 +169,24 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
             InstallStage.STAGE_USER_ACTION_REQUIRED -> {
                 val uar = installStage as InstallUserActionRequired
                 when (uar.actionReason) {
+                    InstallUserActionRequired.USER_ACTION_REASON_INSTALL_CONFIRMATION -> {
+                        if (isSilentInstallAllowed()) {
+                            silentInstallActive = true
+                            silentInstallAppLabel = uar.appLabel ?: uar.packageInfo?.packageName ?: ""
+                            postSilentInstallNotification(
+                                title = getString(R.string.silent_install_in_progress_title),
+                                text = silentInstallAppLabel ?: "",
+                                ongoing = true,
+                                progress = true,
+                                launchIntent = null,
+                            )
+                            moveTaskToBack(true)
+                            installViewModel!!.initiateInstall(emptyList())
+                        } else {
+                            showInstallationDialog()
+                        }
+                    }
                     InstallUserActionRequired.USER_ACTION_REASON_ANONYMOUS_SOURCE,
-                    InstallUserActionRequired.USER_ACTION_REASON_INSTALL_CONFIRMATION,
                     InstallUserActionRequired.USER_ACTION_REASON_UNKNOWN_SOURCE,
                     InstallUserActionRequired.USER_ACTION_REASON_VERIFICATION_CONFIRMATION -> {
                         showInstallationDialog()
@@ -167,12 +195,38 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
             }
 
             InstallStage.STAGE_INSTALLING -> {
-                showInstallationDialog()
+                val installing = installStage as InstallInstalling
+                if (silentInstallActive) {
+                    if (silentInstallAppLabel.isNullOrEmpty()) {
+                        silentInstallAppLabel = installing.appLabel ?: ""
+                    }
+                    postSilentInstallNotification(
+                        title = getString(R.string.silent_install_in_progress_title),
+                        text = silentInstallAppLabel ?: "",
+                        ongoing = true,
+                        progress = true,
+                        launchIntent = null,
+                    )
+                } else {
+                    showInstallationDialog()
+                }
             }
 
             InstallStage.STAGE_SUCCESS -> {
                 val success = installStage as InstallSuccess
-                if (success.shouldReturnResult) {
+                if (silentInstallActive) {
+                    val label = success.appLabel ?: silentInstallAppLabel ?: ""
+                    val openIntent = if (!success.shouldReturnResult) success.resultIntent else null
+                    postSilentInstallNotification(
+                        title = getString(R.string.silent_install_success_title),
+                        text = label,
+                        ongoing = false,
+                        progress = false,
+                        launchIntent = openIntent,
+                    )
+                    val outIntent = if (success.shouldReturnResult) success.resultIntent else null
+                    setResult(RESULT_OK, outIntent, true)
+                } else if (success.shouldReturnResult) {
                     val successIntent = success.resultIntent
                     setResult(RESULT_OK, successIntent, true)
                 } else {
@@ -182,7 +236,19 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
 
             InstallStage.STAGE_FAILED -> {
                 val failed = installStage as InstallFailed
-                if (failed.shouldReturnResult) {
+                if (silentInstallActive) {
+                    val label = failed.appLabel ?: silentInstallAppLabel ?: ""
+                    val detail = failed.message?.takeIf { it.isNotBlank() }?.let { "$label ($it)" } ?: label
+                    postSilentInstallNotification(
+                        title = getString(R.string.silent_install_failed_title),
+                        text = detail,
+                        ongoing = false,
+                        progress = false,
+                        launchIntent = null,
+                    )
+                    val outIntent = if (failed.shouldReturnResult) failed.resultIntent else null
+                    setResult(RESULT_FIRST_USER, outIntent, true)
+                } else if (failed.shouldReturnResult) {
                     val failureIntent = failed.resultIntent
                     setResult(RESULT_FIRST_USER, failureIntent, true)
                 } else {
@@ -286,6 +352,65 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
             currentDialog.dismissAllowingStateLoss()
         }
         newDialog?.show(fragmentManager!!, tag)
+    }
+
+    private fun isSilentInstallAllowed(): Boolean {
+        val callingPkg = intent.getStringExtra(EXTRA_CALLING_PKG_NAME)
+        val callingUid = intent.getIntExtra(EXTRA_CALLING_PKG_UID, Process.INVALID_UID)
+        if (callingPkg.isNullOrBlank() || callingUid == Process.INVALID_UID) return false
+        val aom = appOpsManager ?: return false
+        val mode = aom.noteOpNoThrow(
+            AppOpsManager.OPSTR_REQUEST_INSTALL_PACKAGES,
+            callingUid,
+            callingPkg,
+            null,
+            null,
+        )
+        if (mode != AppOpsManager.MODE_ALLOWED) return false
+        val raw = Settings.Secure.getStringForUser(
+            contentResolver,
+            Settings.Secure.NEXT_AUTO_SILENT_INSTALL_PKGS,
+            UserHandle.myUserId(),
+        ) ?: return false
+        return raw.split(',').any { it.trim() == callingPkg }
+    }
+
+    private fun postSilentInstallNotification(
+        title: String,
+        text: String,
+        ongoing: Boolean,
+        progress: Boolean,
+        launchIntent: Intent?,
+    ) {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(SILENT_INSTALL_CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                SILENT_INSTALL_CHANNEL_ID,
+                getString(R.string.silent_install_channel_name),
+                NotificationManager.IMPORTANCE_LOW,
+            )
+            nm.createNotificationChannel(channel)
+        }
+        val builder = Notification.Builder(this, SILENT_INSTALL_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_file_download)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
+            .setOnlyAlertOnce(true)
+        if (progress) {
+            builder.setProgress(0, 0, true)
+        }
+        if (launchIntent != null && launchIntent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            val pi = PendingIntent.getActivity(
+                this,
+                silentInstallNotifId,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.setContentIntent(pi)
+        }
+        nm.notify(silentInstallNotifId, builder.build())
     }
 
     private fun getInstallationFragment(): InstallationFragment? {

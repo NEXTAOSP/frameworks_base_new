@@ -18,6 +18,8 @@ package com.android.systemui.dagger
 
 import com.android.keyguard.KeyguardBiometricLockoutLogger
 import com.android.systemui.CoreStartable
+import com.android.systemui.aurora.keymapper.AuroraKeyFeedbackStartable
+import com.android.systemui.lockscreen.PrismGlassStartable
 import com.android.systemui.LatencyTester
 import com.android.systemui.SliceBroadcastRelayHandler
 import com.android.systemui.accessibility.Magnification
@@ -343,5 +345,20 @@ abstract class SystemUICoreStartableModule {
     @ClassKey(BatteryInfoNotificationController::class)
     abstract fun bindBatteryInfoNotificationController(
         impl: BatteryInfoNotificationController
+    ): CoreStartable
+
+    @Binds
+    @IntoMap
+    @ClassKey(PrismGlassStartable::class)
+    abstract fun bindPrismGlassStartable(
+        impl: PrismGlassStartable
+    ): CoreStartable
+
+    /** Inject into AuroraKeyFeedbackStartable. */
+    @Binds
+    @IntoMap
+    @ClassKey(AuroraKeyFeedbackStartable::class)
+    abstract fun bindAuroraKeyFeedbackStartable(
+        impl: AuroraKeyFeedbackStartable
     ): CoreStartable
 }

@@ -21391,6 +21391,59 @@ public class ActivityManagerService extends IActivityManager.Stub
         return service != null ? service.getTrickyStorePatch() : null;
     }
 
+    private void enforceDuckRkpPermission() {
+        mContext.enforceCallingOrSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS,
+                "Device RKP requires WRITE_SECURE_SETTINGS");
+        if (UserHandle.getUserId(Binder.getCallingUid()) != UserHandle.USER_SYSTEM) {
+            throw new SecurityException("Device RKP is only available for system user");
+        }
+    }
+
+    @Override
+    public Bundle getDuckRkpState() {
+        enforceDuckRkpPermission();
+        final AxSpoofManagerInternal service = getAxSpoofManager();
+        if (service == null) {
+            return new Bundle();
+        }
+        final long token = Binder.clearCallingIdentity();
+        try {
+            return service.getDuckRkpState();
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
+    public void setDuckRkpEnabled(boolean enabled) {
+        enforceDuckRkpPermission();
+        final AxSpoofManagerInternal service = getAxSpoofManager();
+        if (service == null) {
+            return;
+        }
+        final long token = Binder.clearCallingIdentity();
+        try {
+            service.setDuckRkpEnabled(enabled);
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
+    public void provisionDuckRkp() {
+        enforceDuckRkpPermission();
+        final AxSpoofManagerInternal service = getAxSpoofManager();
+        if (service == null) {
+            return;
+        }
+        final long token = Binder.clearCallingIdentity();
+        try {
+            service.provisionDuckRkp();
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
     // uid indexed collection of lists of ANR warning callback.
     @GuardedBy("mAnrWarningCallbacks")
     private final SparseArray<List<IAnrWarningCallback>> mAnrWarningCallbacks = new SparseArray<>();

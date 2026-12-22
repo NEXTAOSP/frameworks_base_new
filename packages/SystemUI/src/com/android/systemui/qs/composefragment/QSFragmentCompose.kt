@@ -118,6 +118,8 @@ import com.android.systemui.Flags
 import com.android.systemui.Flags.notificationShadeBlur
 import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
 import com.android.systemui.brightness.ui.compose.ContainerColors
+import com.android.systemui.prism.LocalSystemUiGlassAlpha
+import com.android.systemui.prism.LocalSystemUiGlassVisible
 import com.android.systemui.compose.modifiers.sysUiResTagContainer
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.qualifiers.Background
@@ -279,6 +281,12 @@ constructor(
     private fun Content(modifier: Modifier = Modifier) {
         PlatformTheme(isDarkTheme = if (notificationShadeBlur()) isSystemInDarkTheme() else true) {
             ProvideShortcutHelperIndication(interactionsConfig = interactionsConfig()) {
+                CompositionLocalProvider(
+                    LocalSystemUiGlassVisible provides viewModel.isQsVisibleAndAnyShadeExpanded,
+                    LocalSystemUiGlassAlpha provides {
+                        if (viewModel.isQsVisibleAndAnyShadeExpanded) viewModel.viewAlpha else 0f
+                    },
+                ) {
                 Box(
                     modifier =
                         modifier
@@ -307,6 +315,7 @@ constructor(
                             .thenIf(viewModel.showingMirror) { Modifier.gesturesDisabled() }
                 ) {
                     CollapsableQuickSettingsSTL()
+                }
                 }
             }
         }

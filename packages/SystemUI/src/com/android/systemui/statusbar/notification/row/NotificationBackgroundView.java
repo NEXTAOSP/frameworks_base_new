@@ -45,6 +45,7 @@ import com.android.internal.graphics.drawable.BackgroundBlurDrawable;
 import com.android.internal.util.ContrastColorUtil;
 import com.android.systemui.Dumpable;
 import com.android.systemui.common.shared.colors.SurfaceEffectColors;
+import com.android.systemui.prism.PrismNotificationGlass;
 import com.android.systemui.res.R;
 import com.android.systemui.statusbar.notification.shared.NotificationAddXOnHoverToDismiss;
 import com.android.systemui.util.Assert;
@@ -136,10 +137,15 @@ public class NotificationBackgroundView extends View implements Dumpable,
             }
 
             if (!NotificationAddXOnHoverToDismiss.isEnabled()) {
-                if (mBackgroundBlurDrawable != null && mBlurVisible) {
-                    draw(canvas, mBackgroundBlurDrawable);
-                } else {
-                    draw(canvas, mBackground);
+                Drawable activeDrawable = (mBackgroundBlurDrawable != null && mBlurVisible)
+                        ? mBackgroundBlurDrawable : mBackground;
+                if (activeDrawable != null) {
+                    if (PrismNotificationGlass.isEnabled() && activeDrawable == mBackground) {
+                        activeDrawable.setAlpha(Math.round(mDrawableAlpha * PrismNotificationGlass.cardAlphaScale()));
+                    }
+                    draw(canvas, activeDrawable);
+                    PrismNotificationGlass.drawCardOverlay(
+                            this, canvas, activeDrawable.getBounds(), mCornerRadii);
                 }
                 canvas.restore();
                 return;
@@ -157,9 +163,14 @@ public class NotificationBackgroundView extends View implements Dumpable,
             if (mBackgroundBlurDrawable != null && mBlurVisible) {
                 mBackgroundBlurDrawable.setBounds(backgroundBounds);
                 mBackgroundBlurDrawable.draw(canvas);
+                PrismNotificationGlass.drawCardOverlay(this, canvas, backgroundBounds, mCornerRadii);
             } else if (mBackground != null) {
+                if (PrismNotificationGlass.isEnabled()) {
+                    mBackground.setAlpha(Math.round(mDrawableAlpha * PrismNotificationGlass.cardAlphaScale()));
+                }
                 mBackground.setBounds(backgroundBounds);
                 mBackground.draw(canvas);
+                PrismNotificationGlass.drawCardOverlay(this, canvas, backgroundBounds, mCornerRadii);
             }
 
             canvas.restore();

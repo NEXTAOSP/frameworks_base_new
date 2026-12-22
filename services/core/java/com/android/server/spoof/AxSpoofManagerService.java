@@ -20,7 +20,10 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.database.ContentObserver;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Process;
+import android.security.trickystore.CertProcessorService;
+import com.android.server.security.rkp.DuckRkpManager;
 import android.os.UserHandle;
 import android.provider.Settings;
 import android.security.trickystore.TrickyStoreService;
@@ -48,11 +51,18 @@ public final class AxSpoofManagerService extends SystemService {
             Settings.Secure.SPOOF_TRICKYSTORE_TARGET,
             Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX,
             Settings.Secure.SPOOF_TRICKYSTORE_PATCH,
+            Settings.Secure.SPOOF_KEYBOX_AUTO_UPDATE_ENABLED,
+            Settings.Secure.SPOOF_KEYBOX_CHECK_INTERVAL_HOURS,
+            Settings.Secure.SPOOF_KEYBOX_SOURCE,
+            Settings.Secure.SPOOF_KEYBOX_CUSTOM_URL,
+            Settings.Secure.SPOOF_DUCK_RKP_ENABLED,
     };
 
     private final ContentResolver mResolver;
     private final Map<String, String> mCache = new ConcurrentHashMap<>();
     private final AxSpoofManagerInternal mLocalService = new LocalService();
+    private final KeyboxAutoUpdateController mKeyboxAutoUpdater;
+    private volatile DuckRkpManager mDuckRkpManager;
 
     private ContentObserver mObserver;
     private volatile boolean mReady;
@@ -61,17 +71,30 @@ public final class AxSpoofManagerService extends SystemService {
     public AxSpoofManagerService(Context context) {
         super(context);
         mResolver = context.getContentResolver();
+        mKeyboxAutoUpdater = new KeyboxAutoUpdateController(context);
     }
 
     @Override
     public void onStart() {
         publishLocalService(AxSpoofManagerInternal.class, mLocalService);
+        CertProcessorService.register();
     }
 
     @Override
     public void onBootPhase(int phase) {
         if (phase == PHASE_ACTIVITY_MANAGER_READY) {
             systemReady();
+        } else if (phase == PHASE_BOOT_COMPLETED) {
+            if (mDuckRkpManager == null) {
+                mDuckRkpManager = new DuckRkpManager(
+                        getContext(),
+                        BackgroundThread.getHandler(),
+                        () -> {
+                            maybeSeedDefaultTargets(true);
+                            restartPifTargets();
+                        });
+            }
+            mKeyboxAutoUpdater.onBootCompleted(mUserId);
         }
     }
 
@@ -85,6 +108,7 @@ public final class AxSpoofManagerService extends SystemService {
             Slog.i(TAG, "Spoof config reloaded for user " + userId);
             restartPifTargets();
             restartPhotos();
+            mKeyboxAutoUpdater.onUserSwitched(userId);
         });
     }
 
@@ -125,6 +149,16 @@ public final class AxSpoofManagerService extends SystemService {
                     restartPhotos();
                 } else if (Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX.equals(key)) {
                     maybeSeedDefaultTargets(true);
+                } else if (Settings.Secure.SPOOF_DUCK_RKP_ENABLED.equals(key)) {
+                    if (mDuckRkpManager != null) {
+                        mDuckRkpManager.onSettingsChanged(false);
+                    }
+                    mKeyboxAutoUpdater.onConfigChanged();
+                } else if (Settings.Secure.SPOOF_KEYBOX_AUTO_UPDATE_ENABLED.equals(key)
+                        || Settings.Secure.SPOOF_KEYBOX_CHECK_INTERVAL_HOURS.equals(key)
+                        || Settings.Secure.SPOOF_KEYBOX_SOURCE.equals(key)
+                        || Settings.Secure.SPOOF_KEYBOX_CUSTOM_URL.equals(key)) {
+                    mKeyboxAutoUpdater.onConfigChanged();
                 }
             }
         };
@@ -269,12 +303,41 @@ public final class AxSpoofManagerService extends SystemService {
 
         @Override
         public String getTrickyStoreKeyBox() {
+            final DuckRkpManager rkp = mDuckRkpManager;
+            if (rkp != null) {
+                final String rkpKeybox = rkp.getKeybox();
+                if (!TextUtils.isEmpty(rkpKeybox)) {
+                    return rkpKeybox;
+                }
+            }
             return getCached(Settings.Secure.SPOOF_TRICKYSTORE_KEYBOX);
         }
 
         @Override
         public String getTrickyStorePatch() {
             return getCached(Settings.Secure.SPOOF_TRICKYSTORE_PATCH);
+        }
+
+        @Override
+        public Bundle getDuckRkpState() {
+            final DuckRkpManager rkp = mDuckRkpManager;
+            return rkp != null ? rkp.getState() : new Bundle();
+        }
+
+        @Override
+        public void setDuckRkpEnabled(boolean enabled) {
+            final DuckRkpManager rkp = mDuckRkpManager;
+            if (rkp != null) {
+                rkp.setEnabled(enabled);
+            }
+        }
+
+        @Override
+        public void provisionDuckRkp() {
+            final DuckRkpManager rkp = mDuckRkpManager;
+            if (rkp != null) {
+                rkp.provision();
+            }
         }
     }
 }

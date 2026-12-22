@@ -1008,9 +1008,6 @@ public class ComputerEngine implements Computer {
 
     public final ApplicationInfo getApplicationInfo(String packageName,
             @PackageManager.ApplicationInfoFlagsBits long flags, int userId) {
-        if (shouldHideFromCaller(Binder.getCallingUid(), packageName)) {
-            return null;
-        }
         return getApplicationInfoInternal(packageName, flags, Binder.getCallingUid(), userId);
     }
 
@@ -1024,9 +1021,6 @@ public class ComputerEngine implements Computer {
             @PackageManager.ApplicationInfoFlagsBits long flags,
             int filterCallingUid, int userId) {
         if (!mUserManager.exists(userId)) return null;
-        if (shouldHideFromCaller(Binder.getCallingUid(), packageName)) {
-            return null;
-        }
         flags = updateFlagsForApplication(flags, userId);
 
         if (!isRecentsAccessingChildProfiles(Binder.getCallingUid(), userId)) {
@@ -1841,9 +1835,6 @@ public class ComputerEngine implements Computer {
 
     public final PackageInfo getPackageInfo(String packageName,
             @PackageManager.PackageInfoFlagsBits long flags, int userId) {
-        if (shouldHideFromCaller(Binder.getCallingUid(), packageName)) {
-            return null;
-        }
         return getPackageInfoInternal(packageName, PackageManager.VERSION_CODE_HIGHEST,
                 flags, Binder.getCallingUid(), userId);
     }
@@ -2853,8 +2844,9 @@ public class ComputerEngine implements Computer {
         if (ps.getUserStateOrDefault(userId).isHidden()) {
             return true;
         }
-        // if the target is included in Settings.Secure.HIDE_APPLIST, do filter
-        if (shouldHideFromCaller(Binder.getCallingUid(), packageName)) {
+        // NEXTAOSP: Filter via cached HIDE_APPLIST directly here (AuroraAOSP/Neoteric
+        // single-point semantics; callingUid exemptions are already checked above).
+        if (HideAppListCache.shouldHide(packageName)) {
             return true;
         }
 

@@ -53,7 +53,9 @@ import com.android.systemui.display.data.repository.FocusedDisplayRepository
 import com.android.systemui.dump.DumpManager
 import com.android.systemui.keyguard.domain.interactor.KeyguardInteractor
 import com.android.systemui.plugins.statusbar.StatusBarStateController
+import com.android.systemui.prism.PrismGlassSupport
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
+import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.shade.ShadeExpansionChangeEvent
 import com.android.systemui.shade.ShadeExpansionListener
 import com.android.systemui.shade.data.repository.ShadeDisplaysRepository
@@ -99,6 +101,7 @@ constructor(
     @Application private val applicationScope: CoroutineScope,
     private val desktopModeRepository: DesktopModeRepository,
     dumpManager: DumpManager,
+    secureSettingsRepository: SecureSettingsRepository,
 ) : ShadeExpansionListener, Dumpable {
     companion object {
         private const val WAKE_UP_ANIMATION_ENABLED = true
@@ -162,6 +165,9 @@ constructor(
                 if (value) getShadeBlurRadiusOfRatio(1f) else 0
             )
         }
+
+    // Configurable QS/shade panel blur intensity (0..100%, default 25% = 1/4 of stock).
+    private var qsPanelBlurScale: Float = 0.25f
 
     var qsPanelExpansion = 0f
         set(value) {
@@ -324,7 +330,24 @@ constructor(
         // Brightness slider removes blur
         shadeRadius *= (1 - brightnessMirrorSpring.ratio)
 
-        var blur = shadeRadius.toInt()
+        // Scale QS/shade background blur by user-configured intensity (default 25% = 1/4 of stock)
+        // WITHOUT distorting `zoomOut` (scaling `shadeRadius` before `blurRadiusToZoomOut` caused
+        // launcher pushback to snap prematurely mid-collapse).
+        var blur = (shadeRadius * qsPanelBlurScale).toInt()
+
+        // Ensure lockscreen clock glass hides ONLY when QS or full shade actually covers keyguard
+        // (note: on KEYGUARD, `shadeExpansion` is 1.0f by design, so NEVER check `shadeExpansion`
+        // while in KEYGUARD!). Pass `isDozing` separately so AOD seamlessly restores the plain clock.
+        val state = statusBarStateController.state
+        val shadeCovered =
+            state == StatusBarState.SHADE ||
+                state == StatusBarState.SHADE_LOCKED ||
+                qsPanelExpansion > 0.02f
+        PrismGlassSupport.setLockscreenVisibility(
+            shadeCovered = shadeCovered,
+            isDozing = statusBarStateController.isDozing,
+            dozeAmount = statusBarStateController.dozeAmount,
+        )
 
         // If the blur comes from waking up, we don't want to zoom out the background
         val zoomOut =
@@ -557,6 +580,15 @@ constructor(
             }
         }
         initBlurListeners()
+        applicationScope.launch {
+            secureSettingsRepository.intSetting("qs_panel_blur_intensity", 25).collect { pct ->
+                val next = pct.coerceIn(0, 100) / 100f
+                if (qsPanelBlurScale != next) {
+                    qsPanelBlurScale = next
+                    scheduleUpdate()
+                }
+            }
+        }
     }
 
     private fun initBlurListeners() {
@@ -885,3 +917,4 @@ constructor(
         fun onBlurRadiusChanged(blurRadius: Int) {}
     }
 }
+

@@ -15824,6 +15824,72 @@ public final class Settings {
          * @hide
          */
         public static final String NEXT_ENV_HIDE_APP_MASKS = "next_env_hide_app_masks";
+
+        /**
+         * Aurora KeyMapper v2 JSON configuration.
+         * @hide
+         */
+        public static final String AURORA_KEYMAP = "aurora_keymap";
+
+        /**
+         * Aurora KeyMapper v2 live key recording flag (0/1).
+         * @hide
+         */
+        public static final String AURORA_KEYMAP_RECORDING = "aurora_keymap_recording";
+
+        /**
+         * Comma-separated package names authorized for silent background installation
+         * when they request package installation.
+         * @hide
+         */
+        public static final String NEXT_AUTO_SILENT_INSTALL_PKGS =
+                "next_auto_silent_install_pkgs";
+
+        /**
+         * Whether periodic keybox revocation check and auto-update is enabled (0/1).
+         * @hide
+         */
+        public static final String SPOOF_KEYBOX_AUTO_UPDATE_ENABLED =
+                "spoof_keybox_auto_update_enabled";
+
+        /**
+         * Periodic keybox revocation check interval in hours (default 24).
+         * @hide
+         */
+        public static final String SPOOF_KEYBOX_CHECK_INTERVAL_HOURS =
+                "spoof_keybox_check_interval_hours";
+
+        /**
+         * Selected community keybox source ("auto", "yurikey", "evoker", "kow", "custom").
+         * @hide
+         */
+        public static final String SPOOF_KEYBOX_SOURCE = "spoof_keybox_source";
+
+        /**
+         * User-supplied HTTPS URL for custom community keybox fetching.
+         * @hide
+         */
+        public static final String SPOOF_KEYBOX_CUSTOM_URL = "spoof_keybox_custom_url";
+
+        /**
+         * Last background or manual keybox sync status code.
+         * @hide
+         */
+        public static final String SPOOF_KEYBOX_LAST_SYNC_STATUS =
+                "spoof_keybox_last_sync_status";
+
+        /**
+         * Epoch timestamp (ms) of the last keybox auto-check/sync run.
+         * @hide
+         */
+        public static final String SPOOF_KEYBOX_LAST_SYNC_TIME =
+                "spoof_keybox_last_sync_time";
+
+        /**
+         * Whether local device RKP (Duck RKP) keybox generation is enabled (0/1).
+         * @hide
+         */
+        public static final String SPOOF_DUCK_RKP_ENABLED = "spoof_duck_rkp_enabled";
     }
 
     /**

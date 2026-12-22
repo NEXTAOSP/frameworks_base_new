@@ -485,12 +485,22 @@ public class SplashscreenContentDrawer {
                 ? getBGColorFromCache(ai, () -> estimateWindowBGColor(legacyDrawable))
                 : getBGColorFromCache(ai, () -> peekWindowBGColor(context, mTmpAttrs));
 
+        PrismSplashLayers.ResolvedLayer prismLayer = null;
+        if (splashType == STARTING_WINDOW_TYPE_SPLASH_SCREEN
+                && legacyDrawable == null
+                && mTmpAttrs.mSplashScreenIcon == null
+                && mTmpAttrs.mBrandingImage == null) {
+            prismLayer = PrismSplashLayers.take(context, ai);
+        }
+        final int effectiveBGColor = prismLayer != null ? prismLayer.backgroundColor : themeBGColor;
+
         return new SplashViewBuilder(context, ai)
-                .setWindowBGColor(themeBGColor)
+                .setWindowBGColor(effectiveBGColor)
                 .overlayDrawable(legacyDrawable)
                 .chooseStyle(splashType)
                 .setUiThreadInitConsumer(uiThreadInitConsumer)
                 .setAllowHandleSolidColor(info.allowHandleSolidColorSplashScreen())
+                .setPrismLayer(prismLayer)
                 .build();
     }
 
@@ -599,6 +609,12 @@ public class SplashscreenContentDrawer {
         private Consumer<Runnable> mUiThreadInitTask;
         /** @see #setAllowHandleSolidColor(boolean) **/
         private boolean mAllowHandleSolidColor;
+        private PrismSplashLayers.ResolvedLayer mPrismLayer;
+
+        SplashViewBuilder setPrismLayer(PrismSplashLayers.ResolvedLayer layer) {
+            mPrismLayer = layer;
+            return this;
+        }
 
         SplashViewBuilder(@NonNull Context context, @NonNull ActivityInfo aInfo) {
             mContext = context;
@@ -653,6 +669,10 @@ public class SplashscreenContentDrawer {
                     mFinalIconSize *= mNoBackgroundScale;
                 }
                 createIconDrawable(iconDrawable, false /* legacy */, false /* loadInDetail */);
+            } else if (mPrismLayer != null && mPrismLayer.foregroundDrawable != null) {
+                mFinalIconSize = Math.round(mFinalIconSize * mPrismLayer.foregroundScale);
+                createIconDrawable(mPrismLayer.foregroundDrawable, false /* legacy */,
+                        false /* loadInDetail */);
             } else {
                 final float iconScale = (float) mIconSize / (float) mDefaultIconSize;
                 final int densityDpi = mContext.getResources().getConfiguration().densityDpi;

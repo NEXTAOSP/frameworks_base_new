@@ -41,9 +41,11 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.res.R
 import com.android.systemui.util.kotlin.awaitCancellationThenDispose
 import com.android.systemui.util.view.listenToComputeInternalInsets
+import com.android.systemui.volume.VolumePanelStyle
 import com.android.systemui.volume.dialog.captions.ui.viewmodel.VolumeDialogCaptionsButtonViewModel
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialog
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
 import com.android.systemui.volume.dialog.shared.model.VolumeDialogVisibilityModel
 import com.android.systemui.volume.dialog.thinbar.domain.VolumeDialogThinBarInteractor
 import com.android.systemui.volume.dialog.ui.utils.JankListenerFactory
@@ -82,6 +84,7 @@ constructor(
     @Application context: Context,
     private val viewModel: VolumeDialogViewModel,
     private val captionsButtonViewModel: VolumeDialogCaptionsButtonViewModel,
+    private val expansionInteractor: VolumeDialogExpansionInteractor,
     private val jankListenerFactory: JankListenerFactory,
     private val tracer: VolumeTracer,
     private val thinBarInteractor: VolumeDialogThinBarInteractor,
@@ -130,7 +133,20 @@ constructor(
             )
             true
         }
-        animateVisibility(root, dialog, viewModel.dialogVisibilityModel)
+        val isCard = expansionInteractor.look?.cardLayout != null
+        animateVisibility(root, dialog, viewModel.dialogVisibilityModel, isCard)
+
+        if (isCard) {
+            val side =
+                if (VolumePanelStyle.isPanelOnLeft(root.context)) Gravity.LEFT else Gravity.RIGHT
+            expansionInteractor.isExpanded
+                .onEach { expanded ->
+                    dialog.window?.setGravity(
+                        if (expanded) Gravity.CENTER else side or Gravity.CENTER_VERTICAL
+                    )
+                }
+                .launchInTraced("VDVB#cardGravity", this)
+        }
 
         viewModel.dialogTitle
             .filter { it.isNotEmpty() }
@@ -156,6 +172,9 @@ constructor(
         launchTraced("VDVB#insets") {
             root
                 .onApplyWindowInsets { view, newInsets ->
+                    if (isCard) {
+                        return@onApplyWindowInsets WindowInsets.CONSUMED
+                    }
                     val insetsValues =
                         newInsets.getInsets(
                             WindowInsets.Type.displayCutout() or
@@ -196,6 +215,7 @@ constructor(
         view: View,
         dialog: Dialog,
         visibilityModel: Flow<VolumeDialogVisibilityModel>,
+        isCard: Boolean = false,
     ) {
         val thinBar: View? = view.findViewById(R.id.volume_dialog_thin_bar)
         val useThinAnim = thinBar != null && thinBarInteractor.isEnabled.value
@@ -208,7 +228,7 @@ constructor(
             } ?: false
         }
 
-        view.applyAnimationProgress(FRACTION_HIDE, isLeft(), thinBar, useThinAnim)
+        view.applyAnimationProgress(FRACTION_HIDE, isLeft(), thinBar, useThinAnim, isCard)
         val animationValueHolder = FloatValueHolder(FRACTION_HIDE)
         val animation: SpringAnimation =
             SpringAnimation(animationValueHolder)
@@ -221,7 +241,7 @@ constructor(
                 )
                 .setMinimumVisibleChange(ANIMATION_MINIMUM_VISIBLE_CHANGE)
                 .addUpdateListener { _, value, _ ->
-                    view.applyAnimationProgress(value, isLeft(), thinBar, useThinAnim)
+                    view.applyAnimationProgress(value, isLeft(), thinBar, useThinAnim, isCard)
                 }
         var junkListener: DynamicAnimation.OnAnimationUpdateListener? = null
 
@@ -263,7 +283,13 @@ constructor(
         isLeft: Boolean,
         thinBar: View?,
         useThinAnim: Boolean,
+        isCard: Boolean = false,
     ) {
+        if (isCard) {
+            alpha = fraction.coerceIn(0f, 1f)
+            translationX = 0f
+            return
+        }
         if (!useThinAnim) {
             alpha = ceil(fraction)
             val startTranslationX = if (isLeft) -width.toFloat() else width.toFloat()
