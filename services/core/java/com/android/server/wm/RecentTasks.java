@@ -2149,6 +2149,8 @@ class RecentTasks {
         if (!getTasksAllowed) {
             Task.trimIneffectiveInfo(tr, rti);
         }
+        final AxSandboxService axSandbox = AxSandboxService.get();
+        if (axSandbox != null) axSandbox.isTopAppLocked(rti, tr.effectiveUid);
         return rti;
     }
 

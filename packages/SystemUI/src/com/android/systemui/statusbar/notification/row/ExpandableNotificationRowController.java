@@ -78,6 +78,7 @@ import java.util.Optional;
 import javax.inject.Inject;
 import javax.inject.Named;
 
+import com.axion.applocker.AxAppLockerHelper;
 /**
  * Controller for {@link ExpandableNotificationRow}.
  */
@@ -125,6 +126,7 @@ public class ExpandableNotificationRowController implements NotifViewController 
     private final EntryAdapterFactory mEntryAdapterFactory;
     private final WindowRootViewBlurInteractor mWindowRootViewBlurInteractor;
     private final NotificationActivityStarter mNotificationActivityStarter;
+    private final AxAppLockerHelper mAxAppLockerHelper;
     private final NotificationUiEligibilityChecker mNotificationUiEligibilityChecker;
     private final Optional<AutomationNotificationBackgroundProvider>
             mAutomationNotificationBackgroundProvider;
@@ -296,7 +298,8 @@ public class ExpandableNotificationRowController implements NotifViewController 
             NotificationActivityStarter notificationActivityStarter,
             NotificationUiEligibilityChecker notificationUiEligibilityChecker,
             Optional<AutomationNotificationBackgroundProvider>
-                    automationNotificationBackgroundProvider) {
+                    automationNotificationBackgroundProvider,
+            AxAppLockerHelper axAppLockerHelper) {
         mView = view;
         mContext = context;
         mListContainer = listContainer;
@@ -335,6 +338,7 @@ public class ExpandableNotificationRowController implements NotifViewController 
         mWindowRootViewBlurInteractor = windowRootViewBlurInteractor;
         mBundleInteractionLogger = bundleInteractionLogger;
         mNotificationActivityStarter = notificationActivityStarter;
+        mAxAppLockerHelper = axAppLockerHelper;
         mNotificationUiEligibilityChecker = notificationUiEligibilityChecker;
         mAutomationNotificationBackgroundProvider = automationNotificationBackgroundProvider;
     }
@@ -402,7 +406,8 @@ public class ExpandableNotificationRowController implements NotifViewController 
                 mBundleInteractionLogger,
                 mNotificationActivityStarter,
                 mNotificationUiEligibilityChecker,
-                mAutomationNotificationBackgroundProvider);
+                mAutomationNotificationBackgroundProvider,
+                mAxAppLockerHelper);
         mView.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         if (mAllowLongPress) {
             if (mFeatureFlags.isEnabled(

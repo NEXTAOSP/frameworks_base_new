@@ -269,6 +269,11 @@ class KeyguardController {
             scheduleGoingAwayTimeout(displayId);
         }
 
+        if (displayId == DEFAULT_DISPLAY && keyguardChanged) {
+            final AxSandboxService axSandbox = AxSandboxService.get();
+            if (axSandbox != null) axSandbox.setKeyguardDoneLocked(!keyguardShowing);
+        }
+
         // Update the sleep token first such that ensureActivitiesVisible has correct sleep token
         // state when evaluating visibilities.
         updateKeyguardSleepToken();

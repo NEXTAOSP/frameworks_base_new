@@ -719,6 +719,11 @@ class TaskFragment extends WindowContainer<WindowContainer> {
             getTask().touchActiveTime();
         }
 
+        final AxSandboxService axSandboxResume = AxSandboxService.get();
+        if (axSandboxResume != null && axSandboxResume.checkLockApp(mResumedActivity, r)) {
+            return;
+        }
+
         final ActivityRecord prevR = mResumedActivity;
         mResumedActivity = r;
         final ActivityRecord topResumed = mTaskSupervisor.updateTopResumedActivityIfNeeded(reason);
@@ -1444,6 +1449,10 @@ class TaskFragment extends WindowContainer<WindowContainer> {
             ProtoLog.d(WM_DEBUG_STATES, "resumeTopActivity: Pausing %s", mResumedActivity);
             pausing |= startPausing(mTaskSupervisor.mUserLeaving, false /* uiSleeping */,
                     next, "resumeTopActivity");
+        }
+        final AxSandboxService axSandboxTop = AxSandboxService.get();
+        if (axSandboxTop != null && axSandboxTop.checkLockApp(prev, next)) {
+            return true;
         }
         if (pausing) {
             ProtoLog.v(WM_DEBUG_STATES, "resumeTopActivity: Skip resume: need to"

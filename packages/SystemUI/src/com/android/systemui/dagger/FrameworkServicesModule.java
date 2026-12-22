@@ -146,6 +146,7 @@ import java.util.Optional;
 
 import javax.inject.Singleton;
 
+import android.app.AxSandboxManager;
 /**
  * Provides Non-SystemUI, Framework-Owned instances to the dependency graph.
  */
@@ -890,5 +891,12 @@ public class FrameworkServicesModule {
     @Nullable
     static ImsManager provideImsManager(Context context) {
         return context.getSystemService(ImsManager.class);
+    }
+
+    @Provides
+    @Singleton
+    @Nullable
+    static AxSandboxManager provideAxSandboxManager(Context context) {
+        return context.getSystemService(AxSandboxManager.class);
     }
 }

@@ -367,6 +367,7 @@ import com.android.server.VoltageSystemExService;
 // LiveDisplay
 import com.android.server.custom.display.LiveDisplayService;
 
+import com.android.server.wm.AxSandboxService;
 /**
  * Entry point to {@code system_server}.
  */
@@ -1355,6 +1356,11 @@ public final class SystemServer implements Dumpable {
 
         // Now that the power manager has been started, let the activity manager
         // initialize power management features.
+
+        t.traceBegin("StartAxSandboxService");
+        mSystemServiceManager.startService(new AxSandboxService(mSystemContext, atm));
+        t.traceEnd();
+
         t.traceBegin("InitPowerManagement");
         mActivityManagerService.initPowerManagement();
         t.traceEnd();

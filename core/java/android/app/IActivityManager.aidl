@@ -83,6 +83,10 @@ import com.android.internal.os.IResultReceiver;
 import com.android.internal.policy.IKeyguardDismissCallback;
 import java.util.List;
 
+import com.android.internal.app.HiddenNotificationInfo;
+import com.android.internal.app.IAppLockStateListener;
+import com.android.internal.app.IAppSessionListener;
+import com.android.internal.app.IHiddenNotificationListener;
 /**
  * System private API for talking with the activity manager service.  This
  * provides calls from the application back to the activity manager.
@@ -1086,6 +1090,44 @@ interface IActivityManager {
      *  Get per-app rotation setting
      */
     int getRotationForApp(in String packageName);
+
+
+    boolean isSandboxAppLocked(String packageName, int userId);
+    int getSandboxAppLockState(String packageName, int userId);
+    boolean isSandboxPackageHidden(String packageName, int userId);
+    boolean isSandboxPackageHiddenFromLauncher(String packageName, int userId);
+    void addSandboxLockedApp(String packageName, int userId);
+    void removeSandboxLockedApp(String packageName, int userId);
+    void setSandboxPackageHidden(String packageName, boolean hidden, int userId);
+    void setSandboxPackageHiddenFromLauncher(String packageName, boolean hidden, int userId);
+    List<String> getSandboxLockedPackages(int userId);
+    List<String> getSandboxHiddenPackages(int userId);
+    List<String> getSandboxHiddenFromLauncherPackages(int userId);
+    List<String> getSandboxLockablePackages(int userId);
+    boolean isSandboxPackageLockable(String packageName, int userId);
+    void unlockSandboxApp(String packageName, int userId);
+    void promptSandboxUnlock(String packageName, int userId);
+    void registerSandboxAppLockStateListener(in IAppLockStateListener listener);
+    void unregisterSandboxAppLockStateListener(in IAppLockStateListener listener);
+    void registerSandboxAppSessionListener(in IAppSessionListener listener);
+    void unregisterSandboxAppSessionListener(in IAppSessionListener listener);
+    void registerSandboxHiddenNotificationListener(in IHiddenNotificationListener listener);
+    void unregisterSandboxHiddenNotificationListener(in IHiddenNotificationListener listener);
+    List<HiddenNotificationInfo> getSandboxHiddenNotifications();
+    void onSandboxHiddenNotificationPosted(in HiddenNotificationInfo info);
+    void onSandboxHiddenNotificationRemoved(String key);
+    boolean isSandboxPackageSandboxed(String packageName, int userId);
+    void addSandboxPackage(String packageName, int userId);
+    void removeSandboxPackage(String packageName, int userId);
+    List<String> getSandboxPackages(int userId);
+    void setSandboxRestrictedGids(String packageName, in int[] gids, int userId);
+    int[] getSandboxRestrictedGids(String packageName, int userId);
+    boolean isSandboxDataIsolationEnabled(String packageName, int userId);
+    void setSandboxDataIsolationEnabled(String packageName, boolean enabled, int userId);
+    boolean isSandboxSpoofSettingEnabled(String packageName, String settingKey, int userId);
+    void setSandboxSpoofSettingEnabled(String packageName, String settingKey, boolean enabled, int userId);
+    List<String> getSandboxEnabledSpoofSettings(String packageName, int userId);
+    String getSandboxSpoofedSetting(String callingPackage, String settingName, int userId);
 
     String getSpoofPifConfig();
     String getSpoofPifSpoofPhotos();

@@ -65,6 +65,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.android.server.wm.AxSandboxService;
 /**
  * System server internal API for gating and reporting compatibility changes.
  */
@@ -183,6 +184,14 @@ public class PlatformCompat extends IPlatformCompat.Stub {
         // Fetch the CompatChange. This is done here instead of in mCompatConfig to avoid multiple
         // fetches.
         CompatChange c = mCompatConfig.getCompatChange(changeId);
+
+        if (changeId == 143937733L && appInfo != null) {
+            final AxSandboxService sandbox = AxSandboxService.get();
+            if (sandbox != null && sandbox.isPackageSandboxed(
+                    appInfo.packageName, UserHandle.getUserId(appInfo.uid))) {
+                return true;
+            }
+        }
 
         boolean enabled = mCompatConfig.isChangeEnabled(c, appInfo);
         int state = enabled ? ChangeReporter.STATE_ENABLED : ChangeReporter.STATE_DISABLED;

@@ -20,6 +20,7 @@ filegroup {
         "**/*.aidl",
         "**/*.java",
         ":framework-nfc-non-updatable-sources",
+        ":ax_sandbox_common_sources",
         ":messagequeue-gen",
         ":ranging_stack_mock_initializer",
         ":anomaly_detector_mock_initializer",

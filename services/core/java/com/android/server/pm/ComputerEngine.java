@@ -190,6 +190,9 @@ import java.util.UUID;
 
 import com.android.internal.util.voltage.HideAppListCache;
 
+import android.app.ActivityManagerInternal;
+import com.android.server.LocalServices;
+import com.android.server.wm.AxSandboxService;
 /**
  * This class contains the implementation of the Computer functions.  It
  * is entirely self-contained - it has no implicit access to
@@ -497,6 +500,141 @@ public class ComputerEngine implements Computer {
         // Used to reference PMS attributes that are primitives and which are not
         // updated under control of the PMS lock.
         mService = args.service;
+    }
+
+
+    private static final Set<String> AX_SANDBOX_PACKAGES_SHOULD_NOT_HIDE = Set.of(
+            "android",
+            "android.media",
+            "android.uid.system",
+            "android.uid.shell",
+            "android.uid.systemui",
+            "com.android.permissioncontroller",
+            "com.android.providers.downloads",
+            "com.android.providers.downloads.ui",
+            "com.android.providers.media",
+            "com.android.providers.media.module",
+            "com.android.providers.settings",
+            "com.google.android.webview",
+            "com.google.android.providers.media.module"
+    );
+
+    private ActivityManagerInternal mAxSandboxAmInternal = null;
+
+    private ActivityManagerInternal getAxSandboxAmInternal() {
+        if (mAxSandboxAmInternal == null) {
+            mAxSandboxAmInternal = LocalServices.getService(ActivityManagerInternal.class);
+        }
+        return mAxSandboxAmInternal;
+    }
+
+    private boolean isAxSandboxSystemReady() {
+        final ActivityManagerInternal ami = getAxSandboxAmInternal();
+        return ami != null && ami.isBooted();
+    }
+
+    private boolean axSandboxShouldHideFromCaller(int callingUid, String targetPackage, int targetUserId) {
+        if (!isAxSandboxSystemReady() || targetPackage == null) return false;
+        final AxSandboxService sandbox = AxSandboxService.get();
+        if (sandbox == null || !sandbox.isPackageHidden(targetPackage, targetUserId)) return false;
+        if (AX_SANDBOX_PACKAGES_SHOULD_NOT_HIDE.contains(targetPackage)) return false;
+        if (Process.isIsolated(callingUid) || Process.isSdkSandboxUid(callingUid)) return false;
+        if (callingUid == Process.SYSTEM_UID || callingUid == Process.ROOT_UID) return false;
+
+        String callingPkg = null;
+        final ActivityManagerInternal ami = getAxSandboxAmInternal();
+        if (ami != null) {
+            callingPkg = ami.getPackageNameByPid(Binder.getCallingPid());
+        }
+        if (TextUtils.isEmpty(callingPkg)) return false;
+        if (AX_SANDBOX_PACKAGES_SHOULD_NOT_HIDE.contains(callingPkg)) return false;
+        if (AxSandboxService.BLACKLISTED_PACKAGES.contains(callingPkg)) return false;
+        if (callingPkg.equals(targetPackage)) return false;
+        return true;
+    }
+
+    private static final int AX_SPOOF_INSTALL_DISABLED = 0;
+    private static final int AX_SPOOF_INSTALL_USER = 1;
+    private static final int AX_SPOOF_INSTALL_SYSTEM = 2;
+    private static final String AX_VENDING_PACKAGE = "com.android.vending";
+
+    private int axSandboxShouldSpoofInstallSource(int callingUid, String targetPackage, int targetUserId) {
+        if (!isAxSandboxSystemReady() || targetPackage == null) return AX_SPOOF_INSTALL_DISABLED;
+        final AxSandboxService sandbox = AxSandboxService.get();
+        if (sandbox == null || !sandbox.isPackageHidden(targetPackage, targetUserId)) {
+            return AX_SPOOF_INSTALL_DISABLED;
+        }
+        if (callingUid == Process.SYSTEM_UID || callingUid == Process.ROOT_UID) {
+            return AX_SPOOF_INSTALL_DISABLED;
+        }
+        if (Process.isIsolated(callingUid) || Process.isSdkSandboxUid(callingUid)) {
+            return AX_SPOOF_INSTALL_DISABLED;
+        }
+        String callingPkg = null;
+        final ActivityManagerInternal ami = getAxSandboxAmInternal();
+        if (ami != null) {
+            callingPkg = ami.getPackageNameByPid(Binder.getCallingPid());
+        }
+        if (callingPkg == null || AxSandboxService.BLACKLISTED_PACKAGES.contains(callingPkg)
+                || callingPkg.equals(targetPackage)) {
+            return AX_SPOOF_INSTALL_DISABLED;
+        }
+        final PackageStateInternal ps = mSettings.getPackage(targetPackage);
+        if (ps != null && ps.isSystem()) {
+            return AX_SPOOF_INSTALL_SYSTEM;
+        }
+        return AX_SPOOF_INSTALL_USER;
+    }
+
+    private boolean axSandboxIsAppDetached(String packageName, int userId) {
+        if (!isAxSandboxSystemReady() || TextUtils.isEmpty(packageName)) return false;
+        final AxSandboxService sandbox = AxSandboxService.get();
+        if (sandbox == null || !sandbox.isPackageSandboxed(packageName, userId)) return false;
+
+        final int callingUid = Binder.getCallingUid();
+        String callingPackage = null;
+        final ActivityManagerInternal ami = getAxSandboxAmInternal();
+        if (ami != null) {
+            callingPackage = ami.getPackageNameByPid(Binder.getCallingPid());
+        }
+        if (TextUtils.isEmpty(callingPackage)) return false;
+        if (callingPackage.contains(AX_VENDING_PACKAGE)) return true;
+        if (callingPackage.contains(packageName)) return false;
+        if (packageName.contains("youtube")
+                || packageName.contains("microg")
+                || packageName.contains("revanced")
+                || packageName.contains("gms")) {
+            return false;
+        }
+        return !axSandboxIsCallerSystem(callingUid)
+                && !Process.isIsolated(callingUid)
+                && !Process.isSdkSandboxUid(callingUid);
+    }
+
+    private boolean axSandboxIsCallerSystem(int callingUid) {
+        if (isSystemOrRootOrShell(callingUid)) return true;
+        final SettingBase callingPs = mSettings.getSettingBase(UserHandle.getAppId(callingUid));
+        if (callingPs == null) return false;
+        final int callingFlags = callingPs.getFlags();
+        return ((callingFlags & ApplicationInfo.FLAG_SYSTEM) == ApplicationInfo.FLAG_SYSTEM)
+                || ((callingFlags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)
+                        == ApplicationInfo.FLAG_UPDATED_SYSTEM_APP);
+    }
+
+    private ParceledListSlice<PackageInfo> axSandboxRecreatePackageList(
+            int userId, ParceledListSlice<PackageInfo> list) {
+        if (list == null) return null;
+        List<PackageInfo> appList = new ArrayList<>(list.getList());
+        appList.removeIf(info -> axSandboxIsAppDetached(info.packageName, userId));
+        return new ParceledListSlice<>(appList);
+    }
+
+    private List<ApplicationInfo> axSandboxRecreateApplicationList(
+            int userId, List<ApplicationInfo> list) {
+        if (list == null) return null;
+        List<ApplicationInfo> appList = new ArrayList<>(list);
+        appList.removeIf(info -> axSandboxIsAppDetached(info.packageName, userId));
+        return appList;
     }
 
     @Override
@@ -910,6 +1048,8 @@ public class ComputerEngine implements Computer {
     public final ActivityInfo getActivityInfoCrossProfile(ComponentName component,
             @PackageManager.ResolveInfoFlagsBits long flags, int userId) {
         if (!mUserManager.exists(userId)) return null;
+        if (axSandboxIsAppDetached(packageName, userId)) return null;
+        if (axSandboxShouldHideFromCaller(filterCallingUid, packageName, userId)) return null;
         flags = updateFlagsForComponent(flags, userId);
 
         return getActivityInfoInternalBody(component, flags, Binder.getCallingUid(), userId);
@@ -1008,6 +1148,8 @@ public class ComputerEngine implements Computer {
 
     public final ApplicationInfo getApplicationInfo(String packageName,
             @PackageManager.ApplicationInfoFlagsBits long flags, int userId) {
+        if (axSandboxIsAppDetached(packageName, userId)) return null;
+        if (axSandboxShouldHideFromCaller(Binder.getCallingUid(), packageName, userId)) return null;
         return getApplicationInfoInternal(packageName, flags, Binder.getCallingUid(), userId);
     }
 
@@ -1349,6 +1491,11 @@ public class ComputerEngine implements Computer {
         final boolean blockInstant = intent.isWebIntent() && areWebInstantAppsDisabled(userId);
         for (int i = resolveInfos.size() - 1; i >= 0; i--) {
             final ResolveInfo info = resolveInfos.get(i);
+            if (info.activityInfo != null
+                    && axSandboxShouldHideFromCaller(filterCallingUid, info.activityInfo.packageName, userId)) {
+                resolveInfos.remove(i);
+                continue;
+            }
             if (!resolveForStart && info.activityInfo != null
                     && AppsFilterBase.shouldHideFromUid(
                             this, filterCallingUid, info.activityInfo.packageName)) {
@@ -1407,13 +1554,10 @@ public class ComputerEngine implements Computer {
             }
             if (ephemeralPkgName == null) {
                 // caller is a full app
-                SettingBase callingSetting =
-                        mSettings.getSettingBase(UserHandle.getAppId(filterCallingUid));
                 PackageStateInternal resolvedSetting =
                         getPackageStateInternal(info.activityInfo.packageName, 0);
                 if (resolveForStart
-                        || !mAppsFilter.shouldFilterApplication(this,
-                        filterCallingUid, callingSetting, resolvedSetting, userId)) {
+                        || !shouldFilterApplication(resolvedSetting, filterCallingUid, userId)) {
                     continue;
                 }
             } else if (ephemeralPkgName.equals(info.activityInfo.packageName)) {
@@ -1442,12 +1586,9 @@ public class ComputerEngine implements Computer {
         for (int i = resolveInfos.size() - 1; i >= 0; i--) {
             final ResolveInfo info = resolveInfos.get(i);
             if (instantAppPkgName == null) {
-                SettingBase callingSetting =
-                        mSettings.getSettingBase(UserHandle.getAppId(filterCallingUid));
                 PackageStateInternal resolvedSetting =
                         getPackageStateInternal(info.serviceInfo.packageName, 0);
-                if (!mAppsFilter.shouldFilterApplication(this,
-                        filterCallingUid, callingSetting, resolvedSetting, userId)) {
+                if (!shouldFilterApplication(resolvedSetting, filterCallingUid, userId)) {
                     continue;
                 }
             }
@@ -1835,6 +1976,8 @@ public class ComputerEngine implements Computer {
 
     public final PackageInfo getPackageInfo(String packageName,
             @PackageManager.PackageInfoFlagsBits long flags, int userId) {
+        if (axSandboxIsAppDetached(packageName, userId)) return null;
+        if (axSandboxShouldHideFromCaller(Binder.getCallingUid(), packageName, userId)) return null;
         return getPackageInfoInternal(packageName, PackageManager.VERSION_CODE_HIGHEST,
                 flags, Binder.getCallingUid(), userId);
     }
@@ -1961,8 +2104,9 @@ public class ComputerEngine implements Computer {
         Slog.i(TAG, "getInstalledPackages: callingUid=" + callingUid + " flags=" + flags
                + " updatedFlags=" + updatedFlags + " userId=" + userId);
 
-        return recreatePackageList(callingUid, mContext,
-                        userId, getInstalledPackagesBody(updatedFlags, userId, callingUid));
+        return axSandboxRecreatePackageList(userId,
+                recreatePackageList(callingUid, mContext,
+                        userId, getInstalledPackagesBody(updatedFlags, userId, callingUid)));
     }
 
     private PackageInfoList getInstalledPackagesBody(long flags, int userId, int callingUid) {
@@ -2880,6 +3024,10 @@ public class ComputerEngine implements Computer {
         final boolean callerIsInstantApp = instantAppPkgName != null;
         final boolean packageArchivedForUser = ps != null && PackageArchiver.isArchived(
                 ps.getUserStateOrDefault(userId));
+        if (ps != null && (axSandboxIsAppDetached(ps.getPackageName(), userId)
+                || axSandboxShouldHideFromCaller(callingUid, ps.getPackageName(), userId))) {
+            return true;
+        }
         if (shouldFilterApplicationCustom(ps, callingUid, userId)) {
             return true;
         }
@@ -4985,6 +5133,7 @@ public class ComputerEngine implements Computer {
     private void addPackageHoldingPermissions(ArrayList<PackageInfo> list, PackageStateInternal ps,
             String[] permissions, boolean[] tmp, @PackageManager.PackageInfoFlagsBits long flags,
             int userId) {
+        if (axSandboxShouldHideFromCaller(Binder.getCallingUid(), ps.getPackageName(), userId)) return;
         int numMatch = 0;
         for (int i=0; i<permissions.length; i++) {
             final String permission = permissions[i];
@@ -5472,6 +5621,9 @@ public class ComputerEngine implements Computer {
     @Override
     public String getInstallerPackageName(@NonNull String packageName, @UserIdInt int userId) {
         final int callingUid = Binder.getCallingUid();
+        int axSpoofResult = axSandboxShouldSpoofInstallSource(callingUid, packageName, userId);
+        if (axSpoofResult == AX_SPOOF_INSTALL_USER) return AX_VENDING_PACKAGE;
+        if (axSpoofResult == AX_SPOOF_INSTALL_SYSTEM) return null;
         final InstallSource installSource = getInstallSource(packageName, callingUid, userId);
         if (installSource == null) {
             throw new IllegalArgumentException("Unknown package: " + packageName);
@@ -5529,6 +5681,18 @@ public class ComputerEngine implements Computer {
         final int callingUid = Binder.getCallingUid();
         enforceCrossUserPermission(callingUid, userId, false /* requireFullPermission */,
                 false /* checkShell */, "getInstallSourceInfo");
+        int axSpoofResult = axSandboxShouldSpoofInstallSource(callingUid, packageName, userId);
+        if (axSpoofResult == AX_SPOOF_INSTALL_USER) {
+            return new InstallSourceInfo(
+                    AX_VENDING_PACKAGE, null, AX_VENDING_PACKAGE,
+                    AX_VENDING_PACKAGE, AX_VENDING_PACKAGE,
+                    android.content.pm.PackageInstaller.PACKAGE_SOURCE_STORE);
+        }
+        if (axSpoofResult == AX_SPOOF_INSTALL_SYSTEM) {
+            return new InstallSourceInfo(
+                    null, null, null, null, null,
+                    android.content.pm.PackageInstaller.PACKAGE_SOURCE_UNSPECIFIED);
+        }
 
         String installerPackageName;
         String initiatingPackageName;
@@ -5911,6 +6075,11 @@ public class ComputerEngine implements Computer {
     @Override
     public boolean isCallerInstallerOfRecord(@NonNull AndroidPackage pkg, int callingUid) {
         if (pkg == null) {
+            return false;
+        }
+        if (axSandboxShouldSpoofInstallSource(
+                callingUid, pkg.getPackageName(), UserHandle.getUserId(callingUid))
+                != AX_SPOOF_INSTALL_DISABLED) {
             return false;
         }
         final PackageStateInternal packageState = getPackageStateInternal(pkg.getPackageName());

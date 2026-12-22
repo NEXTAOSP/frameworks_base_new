@@ -213,6 +213,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import com.android.server.wm.AxSandboxService;
 /**
  * Activity manager code dealing with processes.
  */
@@ -1935,6 +1936,37 @@ public final class ProcessList extends ProcessListInternal
                     gids = voltageStripStorageGids(gids);
                 }
             }
+
+            if (gids != null) {
+                try {
+                    final AxSandboxService sandbox = AxSandboxService.get();
+                    int[] restrictedGids = sandbox != null
+                            ? sandbox.getRestrictedGids(app.info.packageName, UserHandle.getUserId(app.uid))
+                            : null;
+                    if (restrictedGids != null && restrictedGids.length > 0) {
+                        java.util.ArrayList<Integer> filtered = new java.util.ArrayList<>();
+                        for (int gid : gids) {
+                            boolean restricted = false;
+                            if (gid != Process.INET_GID) {
+                                for (int rg : restrictedGids) {
+                                    if (gid == rg) {
+                                        restricted = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!restricted) filtered.add(gid);
+                        }
+                        if (filtered.size() != gids.length) {
+                            gids = new int[filtered.size()];
+                            for (int i = 0; i < filtered.size(); i++) gids[i] = filtered.get(i);
+                        }
+                    }
+                } catch (Exception e) {
+                    Slog.w(TAG_PROCESSES, "Failed to apply GID restrictions for "
+                            + app.info.packageName, e);
+                }
+            }
             app.setMountMode(mountExternal);
             checkSlow(startUptime, "startProcess: building args");
             if (app.getWindowProcessController().isFactoryTestProcess()) {
@@ -2530,7 +2562,13 @@ public final class ProcessList extends ProcessListInternal
         final int mountMode = app.getMountMode();
         boolean voltageIsolated = com.android.server.spoof.VoltageAppSpoofCache
                 .isIsolatedForPackages(app.getProcessPackageNames());
-        return (mVoldAppDataIsolationEnabled || voltageIsolated) && UserHandle.isApp(app.uid)
+        boolean sandboxIsolation = false;
+        try {
+            final AxSandboxService sandbox = AxSandboxService.get();
+            sandboxIsolation = sandbox != null && sandbox.isSandboxDataIsolationEnabled(
+                    app.info.packageName, UserHandle.getUserId(app.uid));
+        } catch (Exception ignored) {}
+        return (mVoldAppDataIsolationEnabled || voltageIsolated || sandboxIsolation) && UserHandle.isApp(app.uid)
                 && !storageManagerInternal.isExternalStorageService(app.uid)
                 // Special mounting mode doesn't need to have data isolation as they won't
                 // access /mnt/user anyway.
@@ -2561,11 +2599,17 @@ public final class ProcessList extends ProcessListInternal
             boolean bindMountAppStorageDirs = false;
             boolean voltageIsolated = com.android.server.spoof.VoltageAppSpoofCache
                     .isIsolatedForPackages(app.getProcessPackageNames());
-            boolean bindMountAppsData = (mAppDataIsolationEnabled || voltageIsolated)
+            boolean sandboxDataIsolation = false;
+            try {
+                final AxSandboxService sandbox = AxSandboxService.get();
+                sandboxDataIsolation = sandbox != null && sandbox.isSandboxDataIsolationEnabled(
+                        app.info.packageName, UserHandle.getUserId(app.uid));
+            } catch (Exception ignored) {}
+            boolean bindMountAppsData = (mAppDataIsolationEnabled || voltageIsolated || sandboxDataIsolation)
                     && (UserHandle.isApp(app.uid) || UserHandle.isIsolated(app.uid)
                         || app.isSdkSandbox
                         || (enablePccFrameworkSupport() && Process.isPrivateComputeCoreUid(uid)))
-                    && (voltageIsolated
+                    && (voltageIsolated || sandboxDataIsolation
                         || mPlatformCompat.isChangeEnabled(APP_DATA_DIRECTORY_ISOLATION,
                             app.info));
 

@@ -170,6 +170,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import android.service.notification.StatusBarNotification;
 /**
  * A layout which handles a dynamic amount of notifications and presents them in a scrollable stack.
  */
@@ -7643,5 +7644,24 @@ public class NotificationStackScrollLayout
         if (SPEW) {
             Log.v(TAG, logMsg);
         }
+    }
+
+    public void onAppLockerUpdate(String packageName) {
+        boolean hideSensitive = mAmbientState.isHideSensitive();
+        int childCount = getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            ExpandableView child = getChildAtIndex(i);
+            if (child instanceof ExpandableNotificationRow row) {
+                NotificationEntry entry = row.getEntry();
+                if (entry == null) continue;
+                StatusBarNotification sbn = entry.getSbn();
+                if (packageName != null && !packageName.equals(sbn.getPackageName())) {
+                    continue;
+                }
+                row.setHideSensitive(hideSensitive, false, 0, 0);
+                onChildHeightChanged(child, true);
+            }
+        }
+        updateContentHeight();
     }
 }

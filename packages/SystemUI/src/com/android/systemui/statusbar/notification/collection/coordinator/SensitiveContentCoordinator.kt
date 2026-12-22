@@ -50,6 +50,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
+import android.app.AxSandboxManager
+import com.axion.applocker.AxAppLockerHelper
 
 @Module(includes = [PrivateSensitiveContentCoordinatorModule::class])
 interface SensitiveContentCoordinatorModule
@@ -76,6 +78,7 @@ constructor(
         SensitiveNotificationProtectionController,
     private val deviceEntryInteractor: DeviceEntryInteractor,
     private val sceneInteractor: SceneInteractor,
+    private val axAppLockerHelper: AxAppLockerHelper,
     @Application private val scope: CoroutineScope,
 ) :
     Invalidator("SensitiveContentInvalidator"),
@@ -101,6 +104,10 @@ constructor(
             }
         }
 
+    private val onAppLockStateChanged = Runnable {
+        invalidateList("applock-state-changed")
+    }
+
     override fun attach(pipeline: NotifPipeline) {
         if (!SceneContainerFlag.isEnabled) {
             dynamicPrivacyController.addListener(this)
@@ -110,6 +117,7 @@ constructor(
                 onSensitiveStateChanged
             )
         }
+        axAppLockerHelper.addRefreshListener(onAppLockStateChanged)
         pipeline.addOnBeforeRenderListListener(this)
         pipeline.addPreRenderInvalidator(this)
         if (screenshareNotificationHiding()) {
@@ -211,10 +219,19 @@ constructor(
                 screenshareNotificationHiding() &&
                     sensitiveNotificationProtectionController.shouldProtectNotification(entry)
 
+            val isAppLocked =
+                entry.sbn.notification.extras.getBoolean(
+                    AxSandboxManager.EXTRA_NOTIFICATION_APP_LOCKED,
+                    false,
+                ) &&
+                    axAppLockerHelper.needsAuth(entry.sbn.packageName, entry.sbn.user.identifier)
             val needsRedaction =
-                lockscreenUserManager.getRedactionType(entry) != REDACTION_TYPE_NONE
+                isAppLocked || lockscreenUserManager.getRedactionType(entry) != REDACTION_TYPE_NONE
             val isSensitive = userPublic && needsRedaction
-            entry.setSensitive(isSensitive || shouldProtectNotification, deviceSensitive)
+            entry.setSensitive(
+                isSensitive || shouldProtectNotification,
+                isAppLocked || deviceSensitive,
+            )
             if (screenshareNotificationHiding()) {
                 entry.row?.setPublicExpanderVisible(!shouldProtectNotification)
             }
