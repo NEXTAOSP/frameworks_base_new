@@ -365,4 +365,10 @@
     <string name="close">Close</string>
 
     <string name="allow_network_permission_checkbox">Allow Network permission</string>
+
+    <!-- Silent background install notifications -->
+    <string name="silent_install_channel_name">Silent background installation</string>
+    <string name="silent_install_in_progress_title">Installing in background…</string>
+    <string name="silent_install_success_title">App installed silently</string>
+    <string name="silent_install_failed_title">Background installation failed</string>
 </resources>

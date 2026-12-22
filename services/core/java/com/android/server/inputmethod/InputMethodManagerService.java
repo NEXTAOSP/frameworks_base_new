@@ -218,6 +218,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
+import com.android.server.wm.AxSandboxService;
 /**
  * This class provides a system service that manages input methods.
  */
@@ -1838,7 +1839,19 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
         synchronized (ImfLock.class) {
             selectedImeId = bindingController.getSelectedImeId();
         }
-        return InputMethodSettingsRepository.get(userId).getMethodMap().get(selectedImeId);
+        InputMethodInfo originalImi = InputMethodSettingsRepository.get(userId).getMethodMap().get(selectedImeId);
+        final int axCallingUid = Binder.getCallingUid();
+        final int axCallingUserId = UserHandle.getUserId(axCallingUid);
+        String[] axClientPackages = mContext.getPackageManager().getPackagesForUid(axCallingUid);
+        if (axClientPackages != null && axClientPackages.length > 0) {
+            final AxSandboxService sandbox = AxSandboxService.get();
+            if (sandbox != null && sandbox.isPackageSandboxed(axClientPackages[0], axCallingUserId)) {
+                for (InputMethodInfo imi : settings.getMethodList()) {
+                    if (imi.isSystem()) return imi;
+                }
+            }
+        }
+        return originalImi;
     }
 
     @BinderThread
@@ -6068,6 +6081,41 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
         if (com.android.server.spoof.VoltageAppSpoofCache.isIsolatedForPackages(callerPkgs)) {
             return false;
         }
+
+        final AxSandboxService axSandbox = AxSandboxService.get();
+        if (axSandbox != null) {
+            if (axSandbox.isPackageSandboxed(targetPkgName, userId)) {
+                if (!UserHandle.isCore(callingUid)) {
+                    String[] packages = mContext.getPackageManager().getPackagesForUid(callingUid);
+                    boolean isItself = false;
+                    if (packages != null) {
+                        for (String pkg : packages) {
+                            if (pkg.equals(targetPkgName)) {
+                                isItself = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!isItself) return false;
+                }
+            }
+            String[] axCallingPackages = mContext.getPackageManager().getPackagesForUid(callingUid);
+            if (axCallingPackages != null && axCallingPackages.length > 0) {
+                String axCallingPkg = axCallingPackages[0];
+                if (axSandbox.isPackageSandboxed(axCallingPkg, userId)) {
+                    if (axCallingPkg.equals(targetPkgName)) {
+                        return true;
+                    }
+                    for (InputMethodInfo imi : settings.getMethodList()) {
+                        if (imi.getPackageName().equals(targetPkgName)) {
+                            return imi.isSystem();
+                        }
+                    }
+                    return false;
+                }
+            }
+        }
+
         final boolean canAccess = !mPackageManagerInternal.filterAppAccess(
                 targetPkgName, callingUid, userId);
         if (DEBUG && !canAccess) {

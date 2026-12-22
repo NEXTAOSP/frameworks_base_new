@@ -477,6 +477,9 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import android.app.AxSandboxManager;
+import com.android.internal.app.HiddenNotificationInfo;
+import com.android.server.wm.AxSandboxService;
 /** @hide */
 public class NotificationManagerService extends SystemService {
     public static final String TAG = "NotificationService";
@@ -9315,6 +9318,18 @@ public class NotificationManagerService extends SystemService {
                     SmallHash.hash(Objects.hashCode(tag) ^ id));
         }
 
+
+        final AxSandboxService axSandboxCancel = AxSandboxService.get();
+        if (axSandboxCancel != null && axSandboxCancel.isPackageHidden(pkg, userId)) {
+            try {
+                String key = pkg + "|" + (tag != null ? tag : "") + "|" + id;
+                axSandboxCancel.onHiddenNotificationRemoved(key);
+                return;
+            } catch (Exception e) {
+                Slog.w(TAG, "Failed to remove hidden app notification: " + pkg, e);
+            }
+        }
+
         cancelNotification(uid, callingPid, pkg, tag, id, 0,
                 FlagChecker.mustNotHave(mustNotHaveFlags),
                 false, userId, REASON_APP_CANCEL, null);
@@ -9403,6 +9418,27 @@ public class NotificationManagerService extends SystemService {
         final int userId = ActivityManager.handleIncomingUser(callingPid,
                 callingUid, incomingUserId, true, false, "enqueueNotification", pkg);
         final UserHandle user = UserHandle.of(userId);
+
+        final AxSandboxService axSandboxEnq = AxSandboxService.get();
+        if (axSandboxEnq != null && axSandboxEnq.isPackageHidden(pkg, userId)) {
+            try {
+                String key = pkg + "|" + (tag != null ? tag : "") + "|" + id;
+                Icon appIcon = notification.getSmallIcon();
+                CharSequence title = notification.extras.getCharSequence(Notification.EXTRA_TITLE);
+                CharSequence textContent = notification.extras.getCharSequence(Notification.EXTRA_TEXT);
+                PendingIntent contentIntent = notification.contentIntent;
+                long postTime = System.currentTimeMillis();
+
+                HiddenNotificationInfo info = new HiddenNotificationInfo(
+                        key, pkg, appIcon, title, textContent, contentIntent, postTime, userId);
+
+                axSandboxEnq.onHiddenNotificationPosted(info);
+                return true;
+            } catch (Exception e) {
+                Slog.w(TAG, "Failed to redirect hidden app notification: " + pkg, e);
+            }
+        }
+
 
         // Can throw a SecurityException if the calling uid doesn't have permission to post
         // as "pkg"
@@ -9516,6 +9552,12 @@ public class NotificationManagerService extends SystemService {
         fixNotificationWithChannel(notification, channel, notificationUid, pkg);
 
         final NotificationRecord r = new NotificationRecord(getContext(), n, channel);
+        final AxSandboxService axSandboxLock = AxSandboxService.get();
+        if (axSandboxLock != null && axSandboxLock.hasAppLock(pkg, userId)) {
+            notification.extras.putBoolean(AxSandboxManager.EXTRA_NOTIFICATION_APP_LOCKED, true);
+        } else {
+            notification.extras.remove(AxSandboxManager.EXTRA_NOTIFICATION_APP_LOCKED);
+        }
         r.setIsAppImportanceLocked(mPermissionHelper.isPermissionUserSet(pkg, userId));
         r.setPostSilently(postSilently);
         r.setFlagBubbleRemoved(false);

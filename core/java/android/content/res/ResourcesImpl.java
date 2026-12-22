@@ -805,6 +805,11 @@ public class ResourcesImpl {
             }
         }
 
+        final Drawable prismDrawable = PrismIconRegistry.load(wrapper, id);
+        if (prismDrawable != null) {
+            return prismDrawable;
+        }
+
         try {
             if (TRACE_FOR_PRELOAD) {
                 // Log only framework resources

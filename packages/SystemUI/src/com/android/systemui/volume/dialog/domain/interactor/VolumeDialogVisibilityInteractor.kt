@@ -24,6 +24,7 @@ import com.android.systemui.plugins.VolumeDialogController
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shared.settings.data.repository.SecureSettingsRepository
 import com.android.systemui.volume.Events
+import com.android.systemui.volume.VolumePanelStyle
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogPlugin
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogPluginScope
 import com.android.systemui.volume.dialog.data.VolumeDialogVisibilityRepository
@@ -174,13 +175,22 @@ constructor(
     }
 
     private suspend fun computeTimeout(): Duration {
+        val customTimeout =
+            secureSettingsRepository.getInt(VolumePanelStyle.SETTING_TIMEOUT_MS, 0)
+        val prismTimeout =
+            com.android.systemui.prism.PrismSystemTheme.volumePanel()?.timeoutMs ?: 0
         val defaultDialogTimeoutMillis =
-            secureSettingsRepository
-                .getInt(
-                    Settings.Secure.VOLUME_DIALOG_DISMISS_TIMEOUT,
-                    defaultTimeout.toInt(DurationUnit.MILLISECONDS),
-                )
-                .milliseconds
+            when {
+                customTimeout > 0 -> customTimeout.coerceIn(1500, 10_000).milliseconds
+                prismTimeout > 0 -> prismTimeout.coerceIn(1500, 10_000).milliseconds
+                else ->
+                    secureSettingsRepository
+                        .getInt(
+                            Settings.Secure.VOLUME_DIALOG_DISMISS_TIMEOUT,
+                            defaultTimeout.toInt(DurationUnit.MILLISECONDS),
+                        )
+                        .milliseconds
+            }
         val currentDialogState = stateInteractor.volumeDialogState.first()
         return when {
             currentDialogState.isHovering ->

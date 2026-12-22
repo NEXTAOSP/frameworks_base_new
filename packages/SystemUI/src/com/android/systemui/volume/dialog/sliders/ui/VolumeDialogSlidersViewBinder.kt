@@ -29,7 +29,9 @@ import com.android.app.tracing.coroutines.launchTraced
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.res.R
 import com.android.systemui.util.children
+import com.android.systemui.volume.VolumePanelLook
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
 import com.android.systemui.volume.dialog.sliders.dagger.VolumeDialogSliderComponent
 import com.android.systemui.volume.dialog.sliders.ui.viewmodel.VolumeDialogSlidersViewModel
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
@@ -45,6 +47,7 @@ class VolumeDialogSlidersViewBinder
 constructor(
     private val viewModel: VolumeDialogSlidersViewModel,
     private val dialogViewModel: VolumeDialogViewModel,
+    private val expansionInteractor: VolumeDialogExpansionInteractor,
     private val windowRootViewBlurInteractor: WindowRootViewBlurInteractor,
 ) : ViewBinder {
 
@@ -57,9 +60,31 @@ constructor(
         val background: View = view.requireViewById(R.id.volume_dialog_background)
         val bottomSection: View = view.requireViewById(R.id.volume_dialog_bottom_section_container)
         val topSection: View = view.requireViewById(R.id.volume_dialog_top_section_container)
+        val look = expansionInteractor.look
 
         launchTraced("VDSVB#addTouchableBounds") {
             dialogViewModel.addTouchableBounds(mainSliderContainer, floatingSlidersContainer)
+        }
+
+        if (look != null) {
+            val host =
+                VolumePanelLook.PanelHost(
+                    mainSliderContainer = mainSliderContainer,
+                    floatingSlidersContainer = floatingSlidersContainer,
+                    isExpanded = expansionInteractor.isExpanded,
+                    toggleExpanded = {
+                        expansionInteractor.toggle()
+                        dialogViewModel.resetDialogTimeout()
+                    },
+                    addTouchableBounds = { target ->
+                        launchTraced("VDSVB#lookTouchable") {
+                            dialogViewModel.addTouchableBounds(target)
+                        }
+                    },
+                    showBlur = viewModel.showBlur,
+                    isBlurSupported = windowRootViewBlurInteractor.isBlurCurrentlySupported,
+                )
+            with(look) { bindPanel(view, host) }
         }
 
         viewModel.sliders
@@ -72,18 +97,20 @@ constructor(
 
                 val floatingSliderViewBinders = uiModel.floatingSliderComponent
                 val floatingSliderViewLayoutId =
-                    if (viewModel.isVolumeDialogVertical) {
-                        R.layout.volume_dialog_slider_floating
-                    } else {
-                        R.layout.volume_dialog_slider_floating_horizontal
-                    }
+                    look?.floatingSliderLayout
+                        ?: if (viewModel.isVolumeDialogVertical) {
+                            R.layout.volume_dialog_slider_floating
+                        } else {
+                            R.layout.volume_dialog_slider_floating_horizontal
+                        }
                 floatingSlidersContainer.ensureChildCount(
                     viewLayoutId = floatingSliderViewLayoutId,
                     count = floatingSliderViewBinders.size,
                 )
                 floatingSliderViewBinders.fastForEachIndexed { index, sliderComponent ->
                     val sliderContainer = floatingSlidersContainer.getChildAt(index)
-                    if (viewModel.showBlur) {
+                    look?.onFloatingSliderAdded(sliderContainer)
+                    if (look == null && viewModel.showBlur) {
                         sliderContainer.updateBackground()
                     }
                     bindSlider(sliderComponent, sliderContainer, arrayOf(sliderContainer))
@@ -91,7 +118,7 @@ constructor(
             }
             .launchInTraced("VDSVB#sliders", this)
 
-        if (viewModel.showBlur) {
+        if (look == null && viewModel.showBlur) {
             launchTraced("VDSVB#isBlurCurrentlySupported") {
                 windowRootViewBlurInteractor.isBlurCurrentlySupported.collect { supported ->
                     for (child in floatingSlidersContainer.children) {

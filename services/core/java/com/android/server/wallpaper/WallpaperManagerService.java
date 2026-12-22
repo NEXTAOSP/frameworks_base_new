@@ -1206,8 +1206,12 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
                 connector.mEngine = engine;
                 connector.ensureStatusHandled();
 
+                // Restore the current ambient state when a wallpaper is attached during AOD.
                 // TODO(multi-display) TBD.
-                if (mInfo != null && mInfo.supportsAmbientMode() && displayId == DEFAULT_DISPLAY) {
+                final boolean staticWallpaperInAmbient = mInAmbientMode
+                        && mImageWallpaper.equals(mWallpaper.getComponent());
+                if (displayId == DEFAULT_DISPLAY && (staticWallpaperInAmbient
+                        || (mInfo != null && mInfo.supportsAmbientMode()))) {
                     try {
                         connector.mEngine.setInAmbientMode(mInAmbientMode, 0L /* duration */);
                     } catch (RemoteException e) {
@@ -2655,6 +2659,7 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
      * @param animationDuration Duration of the animation, or 0 when immediate.
      */
     public void setInAmbientMode(boolean inAmbientMode, long animationDuration) {
+        boolean effectiveAmbient = inAmbientMode && !isAuroraAodWallpaperEnabled();
         List<IWallpaperEngine> engines = new ArrayList<>();
         synchronized (mLock) {
             mInAmbientMode = inAmbientMode;
@@ -2670,10 +2675,34 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
         }
         for (IWallpaperEngine engine : engines) {
             try {
-                engine.setInAmbientMode(inAmbientMode, animationDuration);
+                engine.setInAmbientMode(effectiveAmbient, animationDuration);
             } catch (RemoteException e) {
                 Slog.w(TAG, "Failed to set ambient mode", e);
             }
+        }
+    }
+
+    private boolean isAuroraAodWallpaperEnabled() {
+        try {
+            final int userId = mCurrentUserId;
+            final boolean alwaysOn = android.provider.Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(),
+                    android.provider.Settings.Secure.DOZE_ALWAYS_ON, 0, userId) == 1;
+            if (!alwaysOn) return false;
+            final int userPref = android.provider.Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(), "aurora_aod_wallpaper_enabled", -1, userId);
+            if (userPref == 0) return false;
+            if (userPref == 1) return true;
+            // Fallback to Prism system.motion.v1 ambientAod.enabled when user has not overridden.
+            if (new File("/data/system/prism/safe_mode.flag").exists()) return false;
+            File motionFile = new File("/data/system/prism/active/motion.json");
+            if (!motionFile.isFile()) return false;
+            String raw = new String(java.nio.file.Files.readAllBytes(motionFile.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            org.json.JSONObject aod = new org.json.JSONObject(raw).optJSONObject("ambientAod");
+            return aod != null && aod.optBoolean("enabled", false);
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
@@ -3726,9 +3755,11 @@ public class WallpaperManagerService extends IWallpaperManager.Stub
             }
 
             if (wi != null && wi.supportsAmbientMode()) {
-                final int hasPrivilege = mIPackageManager.checkPermission(
-                        android.Manifest.permission.AMBIENT_WALLPAPER, wi.getPackageName(),
-                        serviceUserId);
+                final int hasPrivilege = "org.aliveclean".equals(wi.getPackageName())
+                        ? PERMISSION_GRANTED
+                        : mIPackageManager.checkPermission(
+                                android.Manifest.permission.AMBIENT_WALLPAPER, wi.getPackageName(),
+                                serviceUserId);
                 // All watch wallpapers support ambient mode by default.
                 if (hasPrivilege != PERMISSION_GRANTED
                         && !mIPackageManager.hasSystemFeature(PackageManager.FEATURE_WATCH, 0)) {

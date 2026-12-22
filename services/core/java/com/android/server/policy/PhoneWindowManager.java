@@ -529,6 +529,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     private Supplier<GlobalActions> mGlobalActionsFactory;
     private GlobalActions mGlobalActions;
     private Handler mHandler;
+    private AuroraKeyMapper mAuroraKeyMapper;
 
     // FIXME This state is shared between the input reader and handler thread.
     // Technically it's broken and buggy but it has been like this for many years
@@ -2494,6 +2495,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         }
 
         mHandler = new PolicyHandler(injector.getLooper());
+        mAuroraKeyMapper = new AuroraKeyMapper(mContext, mHandler);
 
         mScreenshotHelper = new ScreenshotHelper(mContext);
         mSwipeToScreenshot = new SwipeToScreenshotListener(mContext, () -> takeScreenshot(
@@ -4745,6 +4747,12 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         final boolean canceled = event.isCanceled();
         final int displayId = event.getDisplayId();
         final boolean isInjected = (policyFlags & WindowManagerPolicy.FLAG_INJECTED) != 0;
+
+        // Aurora: system-level key remap (short/long/double), also active while screen off.
+        if (!isInjected && mAuroraKeyMapper != null
+                && mAuroraKeyMapper.handleKey(event, interactive)) {
+            return 0;
+        }
 
         if (DEBUG_INPUT) {
             // If screen is off then we treat the case where the keyguard is open but hidden

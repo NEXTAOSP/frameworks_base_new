@@ -248,6 +248,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import com.android.server.wm.AxSandboxService;
 /**
  * This class is instantiated by the system as a system level service and can be
  * accessed only by the system. The task of this service is to be a centralized
@@ -1545,6 +1546,14 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
             // performs the current profile parent resolution.
             final int resolvedUserId = mSecurityPolicy
                     .resolveCallingUserIdEnforcingPermissionsLocked(userId);
+            final int axCallingUid = Binder.getCallingUid();
+            String[] axClientPackages = mPackageManager.getPackagesForUid(axCallingUid);
+            if (axClientPackages != null && axClientPackages.length > 0) {
+                final AxSandboxService sandbox = AxSandboxService.get();
+                if (sandbox != null && sandbox.isPackageSandboxed(axClientPackages[0], resolvedUserId)) {
+                    return IntPair.of(0, 0);
+                }
+            }
 
             AccessibilityUserState userState = getUserStateLocked(resolvedUserId);
             // Support a process moving from the default device to a single virtual
@@ -1889,6 +1898,11 @@ public class AccessibilityManagerService extends IAccessibilityManager.Stub
             final List<AccessibilityServiceInfo> result = new ArrayList<>(serviceCount);
             for (int i = 0; i < serviceCount; ++i) {
                 final AccessibilityServiceConnection service = services.get(i);
+                final AxSandboxService sandbox = AxSandboxService.get();
+                if (sandbox != null && sandbox.isPackageSandboxed(
+                        service.getComponentName().getPackageName(), userState.mUserId)) {
+                    continue;
+                }
                 if ((service.mFeedbackType & feedbackType) != 0
                         || feedbackType == AccessibilityServiceInfo.FEEDBACK_ALL_MASK) {
                     result.add(service.getServiceInfo());

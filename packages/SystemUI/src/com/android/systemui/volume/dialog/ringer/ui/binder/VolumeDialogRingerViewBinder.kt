@@ -41,6 +41,7 @@ import com.android.internal.R as internalR
 import com.android.internal.graphics.drawable.BackgroundBlurDrawable
 import com.android.systemui.res.R
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
 import com.android.systemui.volume.dialog.ringer.ui.util.VolumeDialogRingerDrawerTransitionListener
 import com.android.systemui.volume.dialog.ringer.ui.util.updateCloseState
 import com.android.systemui.volume.dialog.ringer.ui.util.updateOpenState
@@ -73,6 +74,7 @@ class VolumeDialogRingerViewBinder
 constructor(
     private val viewModel: VolumeDialogRingerDrawerViewModel,
     private val dialogViewModel: VolumeDialogViewModel,
+    private val expansionInteractor: VolumeDialogExpansionInteractor,
     private val windowRootViewBlurInteractor: WindowRootViewBlurInteractor,
 ) : ViewBinder {
 
@@ -111,12 +113,40 @@ constructor(
         }
 
     override fun CoroutineScope.bind(view: View) {
+        val look = expansionInteractor.look
+        if (look?.cardLayout != null) {
+            return
+        }
         val volumeDialogBackgroundView = view.requireViewById<View>(R.id.volume_dialog_background)
         val ringerBackgroundView = view.requireViewById<View>(R.id.ringer_buttons_background)
         val drawerContainer = view.requireViewById<MotionLayout>(R.id.volume_ringer_drawer)
 
-        val unselectedButtonUiModel = RingerButtonUiModel.getUnselectedButton(view.context)
-        val selectedButtonUiModel = RingerButtonUiModel.getSelectedButton(view.context)
+        val ringerColors = look?.ringerColors
+        val unselectedButtonUiModel =
+            RingerButtonUiModel.getUnselectedButton(view.context).let { base ->
+                if (ringerColors != null) {
+                    base.copy(
+                        tintColor = view.context.getColor(ringerColors.icon),
+                        backgroundColor = view.context.getColor(ringerColors.background),
+                    )
+                } else {
+                    base
+                }
+            }
+        val selectedButtonUiModel =
+            RingerButtonUiModel.getSelectedButton(view.context).let { base ->
+                if (ringerColors != null) {
+                    base.copy(
+                        tintColor = view.context.getColor(ringerColors.selectedIcon),
+                        backgroundColor = view.context.getColor(ringerColors.selectedBackground),
+                    )
+                } else {
+                    base
+                }
+            }
+        if (ringerColors?.hideCard == true) {
+            ringerBackgroundView.visibility = View.INVISIBLE
+        }
         val volumeDialogBgSmallRadius =
             view.context.resources.getDimensionPixelSize(
                 R.dimen.volume_dialog_background_square_corner_radius

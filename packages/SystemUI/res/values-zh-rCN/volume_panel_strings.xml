@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 The AuroraAOSP Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="volume_panel_expand">展开音量面板</string>
+    <string name="volume_panel_collapse">收起音量面板</string>
+    <string name="volume_panel_oneui_title">音量</string>
+    <string name="volume_panel_myui_title">声音与振动</string>
+    <string name="volume_panel_myui_done">完成</string>
+</resources>

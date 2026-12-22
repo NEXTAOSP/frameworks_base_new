@@ -159,6 +159,7 @@ import java.util.function.BiConsumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import com.android.server.wm.AxSandboxService;
 /**
  * Service that manages requests and callbacks for launchers that support
  * managed profiles.
@@ -1045,11 +1046,31 @@ public class LauncherAppsService extends SystemService {
                     callingUid, user.getIdentifier());
             final int numResolveInfos = apps.size();
             List<LauncherActivityInfoInternal> results = new ArrayList<>();
+            String axCallingPkg = mActivityManagerInternal.getPackageNameByPid(Binder.getCallingPid());
+            boolean isCallerSandboxApp = axCallingPkg != null
+                    && axCallingPkg.contains(AxSandboxService.SANDBOX_PACKAGE);
+            List<String> axHiddenPkgs = Collections.emptyList();
+            List<String> axLauncherHiddenPkgs = Collections.emptyList();
+            if (!isCallerSandboxApp) {
+                final AxSandboxService sandbox = AxSandboxService.get();
+                if (sandbox != null) {
+                    try {
+                        axHiddenPkgs = sandbox.getHiddenPackages(user.getIdentifier());
+                        axLauncherHiddenPkgs = sandbox.getHiddenFromLauncherPackages(user.getIdentifier());
+                    } catch (Exception e) {
+                        Slog.e(TAG, "Failed to retrieve hidden lists from AxSandboxService", e);
+                    }
+                }
+            }
             for (int i = 0; i < numResolveInfos; i++) {
                 final ResolveInfo ri = apps.get(i);
                 final String packageName = ri.activityInfo.packageName;
                 if (packageName == null) {
                     // should not happen
+                    continue;
+                }
+                if (!isCallerSandboxApp && (axHiddenPkgs.contains(packageName)
+                        || axLauncherHiddenPkgs.contains(packageName))) {
                     continue;
                 }
                 final IncrementalStatesInfo incrementalStatesInfo =

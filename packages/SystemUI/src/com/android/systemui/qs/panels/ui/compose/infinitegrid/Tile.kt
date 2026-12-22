@@ -85,6 +85,8 @@ import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.haptics.msdl.qs.TileHapticsViewModel
 import com.android.systemui.lifecycle.rememberViewModel
+import com.android.systemui.prism.prismQsElementGlass
+import com.android.systemui.prism.rememberPrismQsGlassParams
 import com.android.systemui.qs.flags.QsDetailedView
 import com.android.systemui.qs.panels.ui.compose.BounceableInfo
 import com.android.systemui.qs.panels.ui.compose.Tooltip
@@ -373,12 +375,28 @@ private fun TileExpandable(
     modifier: Modifier = Modifier,
     content: @Composable (Expandable) -> Unit,
 ) {
+    val glassParams = rememberPrismQsGlassParams()
+    val effectiveColor: () -> Color =
+        if (glassParams != null) {
+            {
+                val base = color()
+                // Keep active accent tiles readable, but let inactive tiles become real
+                // translucent glass instead of an opaque lavender plate.
+                val isAccent = (maxOf(base.red, base.green, base.blue) -
+                    minOf(base.red, base.green, base.blue)) > 0.12f
+                val fill = if (isAccent) 0.34f else 0.16f
+                base.copy(alpha = (base.alpha * fill).coerceIn(0.08f, 0.38f))
+            }
+        } else {
+            color
+        }
     Expandable(
         expandable = expandable,
-        controller = rememberExpandableController(color = color, shape = shape),
+        controller = rememberExpandableController(color = effectiveColor, shape = shape),
         modifier =
             modifier
                 .clip(shape)
+                .prismQsElementGlass(shape)
                 .motionTestValues { squishiness() exportAs TileMotionTestKeys.Squishness }
                 .verticalSquish(squishiness),
         useModifierBasedImplementation = true,

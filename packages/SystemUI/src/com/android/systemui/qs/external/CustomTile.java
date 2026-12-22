@@ -74,6 +74,7 @@ import dagger.assisted.AssistedInject;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.axion.applocker.AxAppLockerHelper;
 public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
         CustomTileInterface {
     public static final String PREFIX = "custom(";
@@ -116,6 +117,7 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
     private int mServiceUid = Process.INVALID_UID;
 
     private final IUriGrantsManager mIUriGrantsManager;
+    private final AxAppLockerHelper mAxAppLockerHelper;
 
     @AssistedInject
     CustomTile(
@@ -133,7 +135,8 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
             CustomTileStatePersister customTileStatePersister,
             TileServices tileServices,
             DisplayTracker displayTracker,
-            IUriGrantsManager uriGrantsManager
+            IUriGrantsManager uriGrantsManager,
+            AxAppLockerHelper axAppLockerHelper
     ) {
         super(host.get(), uiEventLogger, backgroundLooper, mainHandler, falsingManager,
                 metricsLogger, statusBarStateController, activityStarter, qsLogger);
@@ -150,6 +153,7 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
         mCustomTileStatePersister = customTileStatePersister;
         mDisplayTracker = displayTracker;
         mIUriGrantsManager = uriGrantsManager;
+        mAxAppLockerHelper = axAppLockerHelper;
     }
 
     @Override
@@ -412,6 +416,11 @@ public class CustomTile extends QSTileImpl<State> implements TileChangeListener,
     @Override
     protected void handleClick(@Nullable Expandable expandable) {
         if (mTile.getState() == Tile.STATE_UNAVAILABLE) {
+            return;
+        }
+
+        if (mAxAppLockerHelper.needsAuth(mComponent.getPackageName(), mUser)) {
+            mAxAppLockerHelper.promptUnlock(mComponent.getPackageName(), mUser);
             return;
         }
         mExpandableClicked = expandable;

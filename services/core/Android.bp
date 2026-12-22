@@ -152,6 +152,7 @@ java_library_static {
         ":statslog-privatecompute-java-gen",
         ":services.core-aidl-sources",
         ":services.core-sources",
+        ":ax_sandbox_server_sources",
         ":services.core.protologsrc",
         ":platform-compat-config",
         ":platform-compat-overrides",

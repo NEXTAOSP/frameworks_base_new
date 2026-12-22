@@ -160,14 +160,16 @@ public class ShutdownUi {
     @VisibleForTesting
     int getRebootMessage(boolean isReboot, @Nullable String reason,
             boolean custom) {
-        if (reason != null &&
-                reason.equals(PowerManager.REBOOT_RECOVERY) &&
-                reason.equals(PowerManager.REBOOT_BOOTLOADER) &&
-                reason.equals(PowerManager.REBOOT_DOWNLOAD) && 
-                reason.equals(PowerManager.REBOOT_FASTBOOT)) {
+        if (reason != null && (
+                reason.equals(PowerManager.REBOOT_RECOVERY) ||
+                reason.equals(PowerManager.REBOOT_BOOTLOADER) ||
+                reason.equals(PowerManager.REBOOT_DOWNLOAD) ||
+                reason.equals(PowerManager.REBOOT_FASTBOOT))) {
             isReboot = true;
         }
-        if (reason != null && reason.startsWith(PowerManager.REBOOT_RECOVERY_UPDATE)) {
+        if (reason != null && reason.equals(PowerManager.REBOOT_FASTBOOT)) {
+            return com.android.systemui.res.R.string.aurora_power_menu_restart_fastboot_progress;
+        } else if (reason != null && reason.startsWith(PowerManager.REBOOT_RECOVERY_UPDATE)) {
             return R.string.reboot_to_update_reboot;
         } else if (isReboot) {
             return com.android.internal.R.string.reboot_to_reset_message;

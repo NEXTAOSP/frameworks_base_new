@@ -28,6 +28,7 @@ import com.android.systemui.volume.CaptionsToggleImageButton
 import com.android.systemui.volume.Events
 import com.android.systemui.volume.dialog.captions.ui.viewmodel.VolumeDialogCaptionsButtonViewModel
 import com.android.systemui.volume.dialog.dagger.scope.VolumeDialogScope
+import com.android.systemui.volume.dialog.domain.interactor.VolumeDialogExpansionInteractor
 import com.android.systemui.volume.dialog.ui.binder.ViewBinder
 import com.android.systemui.volume.dialog.ui.viewmodel.VolumeDialogViewModel
 import javax.inject.Inject
@@ -42,6 +43,7 @@ class VolumeDialogCaptionsButtonViewBinder
 constructor(
     private val viewModel: VolumeDialogCaptionsButtonViewModel,
     private val dialogViewModel: VolumeDialogViewModel,
+    private val expansionInteractor: VolumeDialogExpansionInteractor,
     @Background private val bgHandler: Handler,
 ) : ViewBinder {
     override fun CoroutineScope.bind(view: View) {
@@ -50,6 +52,8 @@ constructor(
         }
 
         val captionsButton = view.requireViewById<CaptionsToggleImageButton>(R.id.odi_captions_icon)
+        val look = expansionInteractor.look
+        look?.bindCaptionsButton(captionsButton)
 
         launchTraced("VDCBVB#addTouchableBounds") {
             dialogViewModel.addTouchableBounds(captionsButton)
@@ -78,27 +82,31 @@ constructor(
                         }
                     )
 
+                    val lookColorRes = look?.captionsIconColor(isEnabled)
                     setColorFilter(
                         captionsButton.context.getColor(
-                            if (isEnabled) {
-                                com.android.internal.R.color.materialColorOnPrimary
-                            } else {
-                                com.android.internal.R.color.materialColorOnSurface
-                            }
+                            lookColorRes
+                                ?: if (isEnabled) {
+                                    com.android.internal.R.color.materialColorOnPrimary
+                                } else {
+                                    com.android.internal.R.color.materialColorOnSurface
+                                }
                         )
                     )
 
-                    val transition = background as TransitionDrawable
-                    transition.isCrossFadeEnabled = true
-                    if (index == 0) {
-                        if (isEnabled) {
-                            transition.startTransition(0)
-                        }
-                    } else {
-                        if (isEnabled) {
-                            transition.startTransition(DURATION_MILLIS)
+                    val transition = background as? TransitionDrawable
+                    if (transition != null) {
+                        transition.isCrossFadeEnabled = true
+                        if (index == 0) {
+                            if (isEnabled) {
+                                transition.startTransition(0)
+                            }
                         } else {
-                            transition.reverseTransition(DURATION_MILLIS)
+                            if (isEnabled) {
+                                transition.startTransition(DURATION_MILLIS)
+                            } else {
+                                transition.reverseTransition(DURATION_MILLIS)
+                            }
                         }
                     }
 

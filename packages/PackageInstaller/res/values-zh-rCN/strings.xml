@@ -130,4 +130,8 @@
     <string name="unarchive_clear_storage_button" msgid="1549537154535608744">"清空存储空间"</string>
     <string name="unarchive_settings_button" msgid="3504171760009177425">"设置"</string>
     <string name="close" msgid="5214897374055647996">"关闭"</string>
+    <string name="silent_install_channel_name">后台静默安装</string>
+    <string name="silent_install_in_progress_title">正在后台静默安装…</string>
+    <string name="silent_install_success_title">后台静默安装完成</string>
+    <string name="silent_install_failed_title">后台静默安装失败</string>
 </resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 The AuroraAOSP Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <string name="aurora_power_menu_title">电源菜单</string>
+    <string name="aurora_power_menu_arrange_tiles">排列磁贴</string>
+    <string name="aurora_power_menu_add_actions">添加快捷操作</string>
+    <string name="aurora_power_menu_restart_options">高级重启选项</string>
+    <string name="aurora_power_menu_reset_layout">重置</string>
+    <string name="aurora_power_menu_edit">编辑</string>
+    <string name="aurora_power_menu_done">完成</string>
+    <string name="aurora_power_menu_back">返回</string>
+    <string name="aurora_power_menu_cancel">取消</string>
+    <string name="aurora_power_menu_slide_to_confirm">滑动以%1$s</string>
+    <string name="aurora_power_menu_confirm_power_off">关机</string>
+    <string name="aurora_power_menu_confirm_restart">重启</string>
+    <string name="aurora_power_menu_confirm_recovery">重启至恢复模式</string>
+    <string name="aurora_power_menu_confirm_bootloader">重启至引导程序</string>
+    <string name="aurora_power_menu_confirm_fastboot">重启至 Fastbootd</string>
+    <string name="aurora_power_menu_confirm_download">重启至下载模式</string>
+    <string name="aurora_power_menu_confirm_systemui">重启系统界面</string>
+    <string name="aurora_power_menu_restart_system">重启系统</string>
+    <string name="aurora_power_menu_restart_system_sub">常规重新启动</string>
+    <string name="aurora_power_menu_restart_systemui">重启界面</string>
+    <string name="aurora_power_menu_restart_systemui_sub">重新加载 SystemUI</string>
+    <string name="aurora_power_menu_restart_recovery">恢复模式</string>
+    <string name="aurora_power_menu_restart_recovery_sub">进入 Recovery 模式</string>
+    <string name="aurora_power_menu_restart_bootloader">引导程序</string>
+    <string name="aurora_power_menu_restart_bootloader_sub">进入 Bootloader 模式</string>
+    <string name="aurora_power_menu_restart_fastboot">Fastbootd</string>
+    <string name="aurora_power_menu_restart_fastboot_sub">进入用户空间 Fastboot</string>
+    <string name="aurora_power_menu_restart_download">下载模式</string>
+    <string name="aurora_power_menu_restart_download_sub">进入刷机下载模式</string>
+    <string name="aurora_power_menu_torch">手电筒</string>
+    <string name="aurora_power_menu_restart_fastboot_progress">正在重启至 Fastbootd\u2026</string>
+</resources>

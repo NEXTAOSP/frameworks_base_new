@@ -27,11 +27,13 @@ class PrismQsHeader(private val header: MotionLayout) {
     private val context = header.context
     private val imageView =
         ImageView(context).apply {
+            id = View.generateViewId()
             scaleType = ImageView.ScaleType.CENTER_CROP
             visibility = View.GONE
         }
     private val scrimView =
         View(context).apply {
+            id = View.generateViewId()
             visibility = View.GONE
             background = ColorDrawable(Color.TRANSPARENT)
         }

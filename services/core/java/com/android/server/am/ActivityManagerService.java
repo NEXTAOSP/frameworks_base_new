@@ -604,6 +604,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
+import com.android.internal.app.HiddenNotificationInfo;
+import com.android.internal.app.IAppLockStateListener;
+import com.android.internal.app.IAppSessionListener;
+import com.android.internal.app.IHiddenNotificationListener;
+import com.android.server.wm.AxSandboxService;
 public class ActivityManagerService extends IActivityManager.Stub
         implements Watchdog.Monitor, BatteryStatsImpl.BatteryCallback, ActivityManagerGlobalLock,
         OomAdjuster.HostingTypeProvider {
@@ -21355,6 +21360,224 @@ public class ActivityManagerService extends IActivityManager.Stub
         return LocalServices.getService(AxSpoofManagerInternal.class);
     }
 
+
+    @Override
+    public boolean isSandboxAppLocked(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null && s.isAppLocked(packageName, userId);
+    }
+
+    @Override
+    public int getSandboxAppLockState(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null ? s.getAppLockState(packageName, userId) : 0;
+    }
+
+    @Override
+    public boolean isSandboxPackageHidden(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null && s.isPackageHidden(packageName, userId);
+    }
+
+    @Override
+    public boolean isSandboxPackageHiddenFromLauncher(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null && s.isPackageHiddenFromLauncher(packageName, userId);
+    }
+
+    @Override
+    public void addSandboxLockedApp(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.addLockedApp(packageName, userId);
+    }
+
+    @Override
+    public void removeSandboxLockedApp(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.removeLockedApp(packageName, userId);
+    }
+
+    @Override
+    public void setSandboxPackageHidden(String packageName, boolean hidden, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.setPackageHidden(packageName, hidden, userId);
+    }
+
+    @Override
+    public void setSandboxPackageHiddenFromLauncher(String packageName, boolean hidden, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.setPackageHiddenFromLauncher(packageName, hidden, userId);
+    }
+
+    @Override
+    public List<String> getSandboxLockedPackages(int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null ? s.getLockedPackages(userId) : Collections.emptyList();
+    }
+
+    @Override
+    public List<String> getSandboxHiddenPackages(int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null ? s.getHiddenPackages(userId) : Collections.emptyList();
+    }
+
+    @Override
+    public List<String> getSandboxHiddenFromLauncherPackages(int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null ? s.getHiddenFromLauncherPackages(userId) : Collections.emptyList();
+    }
+
+    @Override
+    public List<String> getSandboxLockablePackages(int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null ? s.getLockablePackages(userId) : Collections.emptyList();
+    }
+
+    @Override
+    public boolean isSandboxPackageLockable(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null && s.isPackageLockable(packageName, userId);
+    }
+
+    @Override
+    public void unlockSandboxApp(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.unlockApp(packageName, userId);
+    }
+
+    @Override
+    public void promptSandboxUnlock(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.promptUnlock(packageName, userId);
+    }
+
+    @Override
+    public void registerSandboxAppLockStateListener(IAppLockStateListener listener) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.registerAppLockStateListener(listener);
+    }
+
+    @Override
+    public void unregisterSandboxAppLockStateListener(IAppLockStateListener listener) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.unregisterAppLockStateListener(listener);
+    }
+
+    @Override
+    public void registerSandboxAppSessionListener(IAppSessionListener listener) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.registerAppSessionListener(listener);
+    }
+
+    @Override
+    public void unregisterSandboxAppSessionListener(IAppSessionListener listener) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.unregisterAppSessionListener(listener);
+    }
+
+    @Override
+    public void registerSandboxHiddenNotificationListener(IHiddenNotificationListener listener) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.registerHiddenNotificationListener(listener);
+    }
+
+    @Override
+    public void unregisterSandboxHiddenNotificationListener(IHiddenNotificationListener listener) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.unregisterHiddenNotificationListener(listener);
+    }
+
+    @Override
+    public List<HiddenNotificationInfo> getSandboxHiddenNotifications() {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null ? s.getHiddenNotifications() : Collections.emptyList();
+    }
+
+    @Override
+    public void onSandboxHiddenNotificationPosted(HiddenNotificationInfo info) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.onHiddenNotificationPosted(info);
+    }
+
+    @Override
+    public void onSandboxHiddenNotificationRemoved(String key) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.onHiddenNotificationRemoved(key);
+    }
+
+    @Override
+    public boolean isSandboxPackageSandboxed(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null && s.isPackageSandboxed(packageName, userId);
+    }
+
+    @Override
+    public void addSandboxPackage(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.addSandboxedPackage(packageName, userId);
+    }
+
+    @Override
+    public void removeSandboxPackage(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.removeSandboxedPackage(packageName, userId);
+    }
+
+    @Override
+    public List<String> getSandboxPackages(int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null ? s.getSandboxedPackages(userId) : Collections.emptyList();
+    }
+
+    @Override
+    public void setSandboxRestrictedGids(String packageName, int[] gids, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.setRestrictedGids(packageName, gids, userId);
+    }
+
+    @Override
+    public int[] getSandboxRestrictedGids(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null ? s.getRestrictedGids(packageName, userId) : null;
+    }
+
+    @Override
+    public boolean isSandboxDataIsolationEnabled(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null && s.isSandboxDataIsolationEnabled(packageName, userId);
+    }
+
+    @Override
+    public void setSandboxDataIsolationEnabled(String packageName, boolean enabled, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.setSandboxDataIsolationEnabled(packageName, enabled, userId);
+    }
+
+    @Override
+    public boolean isSandboxSpoofSettingEnabled(String packageName, String settingKey, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null && s.isSpoofSettingEnabled(packageName, settingKey, userId);
+    }
+
+    @Override
+    public void setSandboxSpoofSettingEnabled(String packageName, String settingKey,
+            boolean enabled, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        if (s != null) s.setSpoofSettingEnabled(packageName, settingKey, enabled, userId);
+    }
+
+    @Override
+    public List<String> getSandboxEnabledSpoofSettings(String packageName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null ? s.getEnabledSpoofSettings(packageName, userId) : Collections.emptyList();
+    }
+
+    @Override
+    public String getSandboxSpoofedSetting(String callingPackage, String settingName, int userId) {
+        final AxSandboxService s = AxSandboxService.getInstance();
+        return s != null ? s.getSpoofedSetting(callingPackage, settingName, userId) : null;
+    }
+
     @Override
     public String getSpoofPifConfig() {
         final AxSpoofManagerInternal service = getAxSpoofManager();
@@ -21389,6 +21612,59 @@ public class ActivityManagerService extends IActivityManager.Stub
     public String getSpoofTrickyStorePatch() {
         final AxSpoofManagerInternal service = getAxSpoofManager();
         return service != null ? service.getTrickyStorePatch() : null;
+    }
+
+    private void enforceDuckRkpPermission() {
+        mContext.enforceCallingOrSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS,
+                "Device RKP requires WRITE_SECURE_SETTINGS");
+        if (UserHandle.getUserId(Binder.getCallingUid()) != UserHandle.USER_SYSTEM) {
+            throw new SecurityException("Device RKP is only available for system user");
+        }
+    }
+
+    @Override
+    public Bundle getDuckRkpState() {
+        enforceDuckRkpPermission();
+        final AxSpoofManagerInternal service = getAxSpoofManager();
+        if (service == null) {
+            return new Bundle();
+        }
+        final long token = Binder.clearCallingIdentity();
+        try {
+            return service.getDuckRkpState();
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
+    public void setDuckRkpEnabled(boolean enabled) {
+        enforceDuckRkpPermission();
+        final AxSpoofManagerInternal service = getAxSpoofManager();
+        if (service == null) {
+            return;
+        }
+        final long token = Binder.clearCallingIdentity();
+        try {
+            service.setDuckRkpEnabled(enabled);
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
+    }
+
+    @Override
+    public void provisionDuckRkp() {
+        enforceDuckRkpPermission();
+        final AxSpoofManagerInternal service = getAxSpoofManager();
+        if (service == null) {
+            return;
+        }
+        final long token = Binder.clearCallingIdentity();
+        try {
+            service.provisionDuckRkp();
+        } finally {
+            Binder.restoreCallingIdentity(token);
+        }
     }
 
     // uid indexed collection of lists of ANR warning callback.

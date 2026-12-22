@@ -102,6 +102,9 @@ import java.util.concurrent.Executor;
 
 import javax.inject.Inject;
 
+import android.app.AxSandboxManager;
+import com.android.systemui.statusbar.notification.shared.NotificationBundleUi;
+import com.axion.applocker.AxAppLockerHelper;
 /**
  * Status bar implementation of {@link NotificationActivityStarter}.
  */
@@ -166,6 +169,7 @@ public class StatusBarNotificationActivityStarter implements NotificationActivit
     private final UserTracker mUserTracker;
     private final FrameworkStatsLogWrapper mFrameworkStatsLogWrapper;
     private final OnUserInteractionCallback mOnUserInteractionCallback;
+    private final AxAppLockerHelper mAxAppLockerHelper;
 
     private boolean mIsCollapsingToShowActivityOverLockscreen;
 
@@ -208,7 +212,8 @@ public class StatusBarNotificationActivityStarter implements NotificationActivit
             LaunchFullScreenIntentProvider launchFullScreenIntentProvider,
             PowerInteractor powerInteractor,
             UserTracker userTracker,
-            FrameworkStatsLogWrapper frameworkStatsLogWrapper) {
+            FrameworkStatsLogWrapper frameworkStatsLogWrapper,
+            AxAppLockerHelper axAppLockerHelper) {
         mContext = context;
         mContextInteractor = contextInteractor;
         mMainThreadHandler = mainThreadHandler;
@@ -245,6 +250,7 @@ public class StatusBarNotificationActivityStarter implements NotificationActivit
         mNotificationAnimationProvider = notificationAnimationProvider;
         mPowerInteractor = powerInteractor;
         mUserTracker = userTracker;
+        mAxAppLockerHelper = axAppLockerHelper;
         mFrameworkStatsLogWrapper = frameworkStatsLogWrapper;
 
         launchFullScreenIntentProvider.registerListener(entry -> launchFullScreenIntent(entry));
@@ -288,11 +294,37 @@ public class StatusBarNotificationActivityStarter implements NotificationActivit
         mLogger.logStartingActivityFromClick(entry, row.isHeadsUpState(),
                 mKeyguardStateController.isVisible(),
                 mNotificationShadeWindowController.getPanelExpanded());
+        if (shouldOpenLockedShadeForAppLockedNotification(entry, row)) {
+            openLockedShadeForAppLockedNotification(entry, row);
+            return;
+        }
         OnKeyguardDismissedAction action =
                 (intent, isActivityIntent, animate, showOverTheLockScreen) ->
                         performActionOnKeyguardDismissed(entry, row, intent, isActivityIntent,
                                 animate, showOverTheLockScreen);
         performActionAfterKeyguardDismissed(entry, action);
+    }
+
+
+    private boolean shouldOpenLockedShadeForAppLockedNotification(
+            NotificationEntry entry,
+            ExpandableNotificationRow row) {
+        StatusBarNotification sbn = entry.getSbn();
+        return mKeyguardStateController.isShowing()
+                && row.isOnKeyguard()
+                && sbn.getNotification().extras.getBoolean(
+                        AxSandboxManager.EXTRA_NOTIFICATION_APP_LOCKED, false)
+                && mAxAppLockerHelper.needsAuth(sbn.getPackageName(), sbn.getUserId());
+    }
+
+    private void openLockedShadeForAppLockedNotification(
+            NotificationEntry entry,
+            ExpandableNotificationRow row) {
+        if (NotificationBundleUi.isEnabled()) {
+            mPresenter.onExpandClicked(row, row.getEntryAdapter(), true);
+        } else {
+            mPresenter.onExpandClicked(entry, row, true);
+        }
     }
 
     private void performActionAfterKeyguardDismissed(NotificationEntry entry,
